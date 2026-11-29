@@ -2,7 +2,7 @@
 
 ## Project
 Footballer Wealth Planner, the optional app of Group W (2270 Financial Modeling, Nova SBE). Streamlit dashboard around the same functions as the submission notebook `GroupW_Notebook_v2.ipynb`.
-- Current version: the spec named in the prompt, for example `specs/v4-reliable-loading.md`
+- Current version: the spec named in the prompt, for example `specs/v5-plan-button-and-analysis.md`
 - Architecture: `docs/architecture.md`, model in detail: `docs/model-logic.md`, inputs: `docs/assumptions.md`, tests: `docs/testing.md`
 
 ## Commands
@@ -13,6 +13,7 @@ Footballer Wealth Planner, the optional app of Group W (2270 Financial Modeling,
 ## Structure
 - `app.py`: Streamlit page (UI only).
 - `data.py`: loads the market and career data with checks, retries and a local copy in `~/.cache/footballer-wealth-planner/`.
+- `sensitivity.py`: one-change-at-a-time and two-way sensitivity, built only from `planner.py` functions with the same random draws.
 - `export.py`: Excel download of the plan (formatting only, no finance logic).
 - `core.py`: market data, backtest, performance (same code as notebook Sections 4 to 8).
 - `planner.py`: career data, cash flows, Monte Carlo, recommendation (same code as Sections 1 to 3 and 12 to 13).

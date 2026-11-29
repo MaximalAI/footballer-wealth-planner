@@ -15,6 +15,7 @@ import core as M          # market data, backtest, performance (same code as not
 import data as D          # loading with retries, checks and a local fallback copy
 import export as X        # Excel download (presentation only)
 import planner as P       # client planning model (same code as notebook Sections 1-3, 12-13)
+import sensitivity as S   # one-change-at-a-time and two-way sensitivity, built on planner.py
 
 HERE = Path(__file__).parent
 LOGO, ICON = str(HERE / 'assets' / 'nova_logo.png'), str(HERE / 'assets' / 'nova_icon.png')
@@ -38,6 +39,8 @@ st.markdown(f"""
   h1 {{font-size: 1.7rem !important; margin: 0 !important; padding: 0 !important; line-height: 1.25 !important;}}
   h5 {{font-size: 1.02rem !important; font-weight: 500 !important; padding: 0 0 2px 0 !important; line-height: 1.35 !important;}}
   [data-testid="stSidebar"] h3 {{font-size: 1.02rem !important; margin: 0.9rem 0 0.1rem 0;}}
+  .logo-sub {{color: {MUTED}; font-size: 0.8rem; margin: -0.4rem 0 0.2rem 0;}}
+  [data-testid="stSidebar"] [data-testid="stFormSubmitButton"] {{position: sticky; bottom: 0; background: #F4F3EE; padding: 10px 0 6px 0;}}
 
   /* sticky title bar and tabs */
   [data-testid="stLayoutWrapper"]:has(> .st-key-hdr) {{position: sticky; top: 3.75rem; z-index: 999; background: #FFFFFF;
@@ -59,9 +62,9 @@ st.markdown(f"""
 
   /* text boxes on the recommendation tab */
   .box {{padding: 14px 18px; line-height: 1.55; margin-bottom: 14px; font-family: {SANS}; font-size: 0.95rem;}}
-  .perf {{width: 100%; border-collapse: collapse; font-size: 0.88rem;}}
+  .perf {{width: 100%; border-collapse: collapse; font-size: 0.88rem; table-layout: fixed;}}
   .perf th {{text-align: right; font-weight: 600; color: {INK}; padding: 6px 8px; border-bottom: 2px solid {INK}; vertical-align: bottom;}}
-  .perf td {{text-align: right; padding: 6px 8px; border-bottom: 1px solid {LINE}; color: {INK}; white-space: nowrap;}}
+  .perf td {{text-align: right; padding: 6px 8px; border-bottom: 1px solid {LINE}; color: {INK}; white-space: nowrap; overflow: hidden;}}
   .perf th:first-child, .perf td:first-child {{text-align: left; color: {MUTED}; font-weight: normal;}}
   .perf td.s, .perf th.s {{background: #FCEDEC;}}
   .bad {{background: #FFFFFF; border: 1px solid {LINE}; border-left: 3px solid {INK};}}
@@ -138,61 +141,116 @@ def run_plan(client_items, n=None):          # n=None -> same 5,000 paths and se
     # for the chart "chance the money is still there": share of scenarios with wealth left, and median wealth ($m, today)
     plan['alive'] = {k: (v > 0).mean(axis=0) for k, v in plan['paths'].items()}
     plan['median'] = {k: np.median(v, axis=0) / 1e6 for k, v in plan['paths'].items()}
+    plan['mc'] = {k: S.sample_paths(v / 1e6) for k, v in plan['paths'].items()}       # Monte Carlo chart: 60 paths + percentiles
     plan.pop('paths')
     return plan
 
 
-# ------------------------------------------------------------------ sidebar: client intake
-def amount_input(label, default, key):
-    """Dollar amount with thousands separators (typed 2000000 becomes 2,000,000)."""
-    def tidy():
-        raw = st.session_state[key].replace(',', '').replace('$', '').replace(' ', '')
-        try:
-            st.session_state[key] = f'{float(raw):,.0f}'
-        except ValueError:
-            pass
-    st.session_state.setdefault(key, f'{default:,.0f}')
-    raw = st.text_input(label, key=key, on_change=tidy)
-    try:
-        v = float(raw.replace(',', '').replace('$', '').replace(' ', ''))
-        if v < 0:
-            raise ValueError
-        return v
-    except ValueError:
-        st.error('Enter an amount such as 1,500,000.')
-        return float(default)
+@st.cache_data(show_spinner=False)
+def run_sensitivity(client_items, best, n=None):
+    players, vals, careers, _ = career_data()
+    c = dict(client_items)
+    growth, exits, R = S.setup(c, careers, players, vals, market_data()[3], n=n)
+    base, lev = S.levers(c, growth, exits, R[best])
+    shares = sorted({0.6, 0.7, 0.8, 0.9, 1.0, 1.1, round(c['spend_retired_share'], 2)})
+    return base, lev, S.grid(c, growth, exits, R[best], spend_shares=shares)
 
+
+# ------------------------------------------------------------------ sidebar: client intake (a form: nothing is computed until the button)
+POSITIONS = ['Goalkeeper', 'Defender', 'Midfield', 'Attack']
+DEFAULTS = dict(name='Bundesliga midfielder', age=29, position='Midfield', contract=31, salary='2,000,000', bonus=15,
+                endorse='150,000', tax=45, costs=5, wealth='3,000,000', eq_now=10, spend='400,000', spend_ret=75,
+                side='120,000', side_until=50, pension='30,000', max_loss=20)
+# dollar fields: label for messages and the range that makes sense for a professional footballer
+AMOUNTS = {'salary': ('Gross salary', 0, 100_000_000), 'endorse': ('Sponsoring', 0, 50_000_000),
+           'wealth': ('Liquid wealth today', 0, 1_000_000_000), 'spend': ('Spending while playing', 0, 50_000_000),
+           'side': ('Side income', 0, 20_000_000), 'pension': ('Pension', 0, 1_000_000)}
+
+
+def parse_amount(raw):
+    """'2,000,000', '$2000000' or '2 000 000' -> 2000000.0; None if it is not a number."""
+    try:
+        return float(str(raw).replace(',', '').replace('$', '').replace(' ', ''))
+    except ValueError:
+        return None
+
+
+def check_inputs(v):
+    """Plain-language problems with the inputs (empty list = all fine), and the client dict if fine."""
+    problems, money_ = [], {}
+    if not str(v['name']).strip():
+        problems.append('Enter a name for the client.')
+    for k_, (label, lo, hi) in AMOUNTS.items():
+        x = parse_amount(v[k_])
+        if x is None or not lo <= x <= hi:
+            problems.append(f'{label}: enter an amount between {lo:,} and {hi:,}, for example {DEFAULTS[k_]}.')
+        else:
+            money_[k_] = x
+    if v['contract'] < v['age']:
+        problems.append(f"Contract: it cannot end before the client's age today ({v['age']}).")
+    if v['side_until'] <= v['age']:
+        problems.append(f"Side income: the end age must be above the client's age today ({v['age']}).")
+    if problems:
+        return problems, None
+    return [], dict(name=str(v['name']).strip(), age=int(v['age']), position=v['position'], contract_until_age=int(v['contract']),
+                    salary=money_['salary'], bonus_share=v['bonus'] / 100, endorsements=money_['endorse'], tax_rate=v['tax'] / 100,
+                    cost_share=v['costs'] / 100, wealth=money_['wealth'], equity_share_now=v['eq_now'] / 100,
+                    spend_active=money_['spend'], spend_retired_share=v['spend_ret'] / 100, side_income=money_['side'],
+                    side_income_until=int(v['side_until']), pension=money_['pension'], pension_age=67, max_loss=v['max_loss'] / 100)
+
+
+def submit():
+    """Runs when the button is clicked: check everything, tidy the amounts, keep the client for the calculation."""
+    v = {k_: st.session_state[f'in_{k_}'] for k_ in DEFAULTS}
+    problems, c = check_inputs(v)
+    st.session_state['problems'] = problems
+    if c:
+        st.session_state['client'] = c
+        for k_ in AMOUNTS:
+            st.session_state[f'in_{k_}'] = f'{parse_amount(v[k_]):,.0f}'
+
+
+for k_, v_ in DEFAULTS.items():
+    st.session_state.setdefault(f'in_{k_}', v_)
+if 'client' not in st.session_state:
+    st.session_state['client'] = check_inputs(DEFAULTS)[1]
 
 with st.sidebar:
     st.logo(LOGO, size='large')
-    st.markdown('### Client intake')
-    name = st.text_input('Client', 'Bundesliga midfielder')
-    c1, c2 = st.columns(2, vertical_alignment='bottom')
-    age = int(c1.number_input('Age today', 18, 40, 29))
-    position = c2.selectbox('Position', ['Goalkeeper', 'Defender', 'Midfield', 'Attack'], index=2)
-    contract = st.slider('Contract runs until age', age, 40, max(age, 31))
-    st.markdown('### Income while playing')
-    salary = amount_input('Gross salary ($ per year)', 2_000_000, 'salary')
-    bonus = st.slider('Bonuses (% of salary)', 0, 50, 15, format='%d%%') / 100
-    endorse = amount_input('Sponsoring ($ per year)', 150_000, 'endorse')
-    tax = st.slider('Tax rate', 0, 60, 45, format='%d%%') / 100
-    costs = st.slider('Agent and advisor fees', 0, 20, 5, format='%d%%') / 100
-    st.markdown('### Wealth and spending')
-    wealth = amount_input('Liquid wealth today ($)', 3_000_000, 'wealth')
-    eq_now = st.slider('Share in equities today', 0, 100, 10, format='%d%%') / 100
-    spend = amount_input('Spending while playing ($ per year)', 400_000, 'spend')
-    spend_ret = st.slider('Spending after the career (% of today)', 30, 120, 75, format='%d%%') / 100
-    st.markdown('### After the career')
-    side = amount_input('Side income ($ per year)', 120_000, 'side')
-    side_until = st.slider('Side income until age', 30, 80, 50)
-    pension = amount_input('Pension from age 67 ($ per year)', 30_000, 'pension')
-    st.markdown('### Risk')
-    max_loss = st.slider('Largest loss the client accepts', 5, 60, 20, format='%d%%') / 100
+    st.markdown('<div class="logo-sub">Group project, 2270 Financial Modeling</div>', unsafe_allow_html=True)
+    with st.form('intake', border=False):
+        st.markdown('### Client intake')
+        st.text_input('Client', key='in_name', max_chars=40)
+        st.number_input('Age today', min_value=17, max_value=39, step=1, key='in_age')
+        st.selectbox('Position', POSITIONS, key='in_position')
+        st.slider('Contract runs until age', 17, 40, key='in_contract')
+        st.markdown('### Income while playing')
+        st.text_input('Gross salary ($ per year)', key='in_salary')
+        st.slider('Bonuses (% of salary)', 0, 50, format='%d%%', key='in_bonus')
+        st.text_input('Sponsoring ($ per year)', key='in_endorse')
+        st.slider('Tax rate on football income', 0, 60, format='%d%%', key='in_tax')
+        st.slider('Agent and advisor fees', 0, 20, format='%d%%', key='in_costs')
+        st.markdown('### Wealth and spending')
+        st.text_input('Liquid wealth today ($)', key='in_wealth')
+        st.slider('Share in equities today', 0, 100, format='%d%%', key='in_eq_now')
+        st.text_input('Spending while playing ($ per year)', key='in_spend')
+        st.slider('Spending after the career (% of today)', 30, 120, format='%d%%', key='in_spend_ret')
+        st.markdown('### After the career')
+        st.text_input('Side income ($ per year)', key='in_side')
+        st.slider('Side income until age', 30, 80, key='in_side_until')
+        st.text_input('Pension from age 67 ($ per year)', key='in_pension')
+        st.markdown('### Risk')
+        st.slider('Largest loss the client accepts', 5, 60, format='%d%%', key='in_max_loss')
+        st.form_submit_button('Calculate the plan', type='primary', on_click=submit, width='stretch')
+    if st.session_state.get('problems'):
+        st.error('Please check these inputs; the plan still shows the last valid inputs.\n\n'
+                 + '\n'.join(f'- {p}' for p in st.session_state['problems']))
+    else:
+        st.caption('Change any inputs, then click "Calculate the plan".')
 
-client = dict(name=name, age=age, position=position, contract_until_age=int(contract), salary=salary, bonus_share=bonus,
-              endorsements=endorse, tax_rate=tax, cost_share=costs, wealth=wealth, equity_share_now=eq_now, spend_active=spend,
-              spend_retired_share=spend_ret, side_income=side, side_income_until=int(side_until), pension=pension,
-              pension_age=67, max_loss=max_loss)
+client = st.session_state['client']
+name, age, position, contract = client['name'], client['age'], client['position'], client['contract_until_age']
+wealth, spend, spend_ret, max_loss = client['wealth'], client['spend_active'], client['spend_retired_share'], client['max_loss']
 
 # ------------------------------------------------------------------ sticky title bar
 with st.container(key='hdr'):
@@ -206,14 +264,16 @@ if st.session_state.get('plan_key') != key:
     if 'plan_key' not in st.session_state:
         wait.markdown(overlay('Preparing the plan', 'The first start takes about a minute. Later changes take a few seconds.',
                               ['Downloading market data (Yahoo Finance, FRED)', 'Loading player careers (Transfermarkt)',
-                               'Backtesting the strategy and the benchmarks', 'Simulating 5,000 scenarios for every portfolio']),
+                               'Backtesting the strategy and the benchmarks', 'Simulating 5,000 scenarios for every portfolio',
+                               'Testing how sensitive the plan is']),
                       unsafe_allow_html=True)
     else:
         wait.markdown(overlay('Updating the plan', 'This takes a few seconds.',
-                              ['Simulating 5,000 scenarios with the new inputs']), unsafe_allow_html=True)
+                              ['Simulating 5,000 scenarios with the new inputs', 'Testing how sensitive the plan is']), unsafe_allow_html=True)
 plan, problem = None, None
 try:
     plan = run_plan(key)
+    sens_base, sens_lev, sens_grid = run_sensitivity(key, plan['best'])
     st.session_state['plan_key'] = key
 except Exception as e:                           # show a clear message instead of a traceback, never leave the window open
     problem = e
@@ -369,27 +429,48 @@ with t3:
     shade = alt.Chart(crises).mark_rect(color=IVORY).encode(x=alt.X('a:T'), x2='b:T', tooltip=[alt.Tooltip('name:N', title='Period')])
     shade_txt = alt.Chart(crises).mark_text(align='left', baseline='top', dx=4, dy=4, fontSize=11, color=MUTED).encode(
         x='a:T', y=alt.value(0), text='name:N')
+    # one chart, two panels on the same time axis: value on top, the strategy's share in equities below (same hover)
+    w_all = M.backtest(prices, daily, target_vol=float(tv.rstrip('%')) / 100)['w_eq']
+    w = w_all.reindex(value.index).ffill().fillna(w_all.iloc[0])
+    ymax = float(value.max().max()) * 1.06
+    band_h, gap = 0.26 * ymax, 0.09 * ymax              # height of the equity panel and the gap above it (in $m units)
+    lo = -(band_h + gap)
+    wpanel = pd.DataFrame({'date': value.index, 'w': w.values, 'base': lo, 'wy': lo + w.values * band_h})
+    ysc = alt.Scale(domain=[lo, ymax], nice=False)
+    yax = alt.Axis(format='$,.0f', tickCount=7, labelExpr="datum.value >= 0 ? '$' + format(datum.value, ',.0f') : ''",
+                   gridColor=alt.condition('datum.value >= 0', alt.value('#EEECE6'), alt.value('transparent')))
     lines = alt.Chart(vl).mark_line().encode(
-        x=xs, y=alt.Y('value:Q', title=None, axis=alt.Axis(format='$,.0f', tickCount=6)),
+        x=xs, y=alt.Y('value:Q', title=None, scale=ysc, axis=yax),
         color=alt.Color('portfolio:N', scale=alt.Scale(domain=dom, range=rng), legend=alt.Legend(**LEGEND)),
         strokeWidth=alt.condition('datum.strategy', alt.value(4), alt.value(1.6)),
         order=alt.Order('strategy:N'))
+    eq_area = alt.Chart(wpanel).mark_area(color=RED, opacity=0.7, interpolate='step-after').encode(
+        x='date:T', y=alt.Y('base:Q', scale=ysc), y2='wy:Q')
+    eq_frame = alt.Chart(pd.DataFrame({'y': [lo, lo + band_h]})).mark_rule(color=LIGHTGREY, strokeDash=[2, 2]).encode(y=alt.Y('y:Q', scale=ysc))
+    eq_lbl = alt.Chart(pd.DataFrame({'y': [lo + band_h, lo], 't': ['100%', '0%'], 'd': [value.index[-1]] * 2})).mark_text(
+        align='left', dx=6, fontSize=11, color=MUTED).encode(x='d:T', y=alt.Y('y:Q', scale=ysc), text='t:N')
+    eq_title = alt.Chart(pd.DataFrame({'y': [lo + band_h], 'd': [value.index[0]],
+                                       't': [f'Share in equities ({names[sel]}), the rest in short-term Treasuries']})).mark_text(
+        align='left', baseline='bottom', dx=4, dy=-3, fontSize=11, color=MUTED).encode(x='d:T', y=alt.Y('y:Q', scale=ysc), text='t:N')
     wide = value.copy()
     wide.columns = [f's{i}' for i in range(len(shown))]          # plain field names for the tooltip
+    wide['w'] = w.values
     rule = alt.Chart(wide.reset_index()).mark_rule(color=GREY).encode(
         x='date:T', opacity=alt.condition(hover, alt.value(1), alt.value(0)),
         tooltip=[alt.Tooltip('date:T', title='Month', format='%b %Y')]
         + [alt.Tooltip(f's{i}:Q', title=f'{names[s]} ($m)', format='$,.2f') for i, s in enumerate(shown)]
+        + [alt.Tooltip('w:Q', title='Strategy: share in equities', format='.0%')]
     ).add_params(hover)
     dots = lines.mark_point(filled=True, size=60).encode(opacity=alt.condition(hover, alt.value(1), alt.value(0))).transform_filter(hover)
-    show(shade + shade_txt + lines + rule + dots, 380)
+    show(shade + shade_txt + eq_area + eq_frame + eq_lbl + eq_title + lines + rule + dots, 480)
+    st.caption(f'Top: value of the portfolios. Below: share of the strategy in US equities each month; the rest is in short-term '
+               f'Treasuries. Move the pointer over the chart to read every month. Shaded: crisis periods. Monthly data, decisions use '
+               f'only information available at the time, 0.1% transaction costs.')
 
     k = st.columns(3)
     for col, s in zip(k, shown):
         end = value[s].iloc[-1]
         col.metric(names[s], money(end, 'm'), f'Worst fall {drawdown[s].max():.0%}', delta_color='off', delta_arrow='off')
-    st.caption('Move the pointer over the chart to read the values of all three portfolios in any month. Shaded: crisis periods. '
-               'Monthly data, strategy decisions use only information available at the time, 0.1% transaction costs.')
 
     st.write('')
     c1, c2 = st.columns([1, 1.25], gap='large')
@@ -408,15 +489,30 @@ with t3:
                             + ('n/a' if pd.isna(perf.loc[c_, r_]) else (f'{perf.loc[c_, r_]:.1%}' if r_ in pct_rows else f'{perf.loc[c_, r_]:.2f}'))
                             + '</td>' for c_ in cols)
             body += f'<tr><td>{r_}</td>{cells}</tr>'
-        st.markdown(f'<table class="perf"><tr><th></th>{head}</tr>{body}</table>', unsafe_allow_html=True)
+        widths = '<colgroup><col style="width:34%"><col style="width:22%"><col style="width:22%"><col style="width:22%"></colgroup>'
+        st.markdown(f'<table class="perf">{widths}<tr><th></th>{head}</tr>{body}</table>', unsafe_allow_html=True)
     with c2:
-        h5('Share in equities each month (the rest in short-term Treasuries)')
-        w = M.backtest(prices, daily, target_vol=float(tv.rstrip('%')) / 100)['w_eq'].rename('w')
-        w.index.name = 'date'
-        show(alt.Chart(w.reset_index()).mark_area(color=RED, interpolate='step-after', opacity=0.85).encode(
-            x=alt.X('date:T', title=None, axis=alt.Axis(format='%Y', labelAngle=0)),
-            y=alt.Y('w:Q', title=None, axis=alt.Axis(format='%'), scale=alt.Scale(domain=[0, 1])),
-            tooltip=[alt.Tooltip('date:T', title='Month', format='%b %Y'), alt.Tooltip('w:Q', title='Equities', format='.0%')]), 290)
+        h5('Drawdowns: fall from the previous high, Aug 2002 to Oct 2026')
+        full = np.exp(universe[shown].cumsum())
+        dd = full / full.cummax() - 1
+        dd.index.name = 'date'
+        ddl = dd.reset_index().melt('date', var_name='key', value_name='dd')
+        ddl['portfolio'] = ddl['key'].map(names)
+        ddl['strategy'] = ddl['key'] == sel
+        hover2 = alt.selection_point(nearest=True, on='pointerover', fields=['date'], empty=False, clear='pointerout')
+        ys = alt.Y('dd:Q', title=None, axis=alt.Axis(format='%'), scale=alt.Scale(domain=[min(-0.55, dd.min().min() - 0.02), 0]))
+        xs3 = alt.X('date:T', title=None, axis=alt.Axis(format='%Y', labelAngle=0))
+        under = alt.Chart(ddl[ddl['strategy']]).mark_area(color=RED, opacity=0.18).encode(x=xs3, y=ys)
+        dlines = alt.Chart(ddl).mark_line().encode(
+            x=xs3, y=ys, color=alt.Color('portfolio:N', scale=alt.Scale(domain=dom, range=rng), legend=alt.Legend(**LEGEND)),
+            strokeWidth=alt.condition('datum.strategy', alt.value(2.6), alt.value(1.2)), order=alt.Order('strategy:N'))
+        wide2 = dd.copy()
+        wide2.columns = [f'd{i}' for i in range(len(shown))]
+        rule3 = alt.Chart(wide2.reset_index()).mark_rule(color=GREY).encode(
+            x='date:T', opacity=alt.condition(hover2, alt.value(1), alt.value(0)),
+            tooltip=[alt.Tooltip('date:T', title='Month', format='%b %Y')]
+            + [alt.Tooltip(f'd{i}:Q', title=names[s], format='.1%') for i, s in enumerate(shown)]).add_params(hover2)
+        show(under + dlines + rule3, 300)
 
 # ------------------------------------------------------------------ tab 4: financial plan
 with t4:
@@ -473,6 +569,35 @@ with t4:
                    + f'Recommended: the money lasts to 95 in {tab.loc[best, SUCC]:.0%} of scenarios.')
 
     st.write('')
+    h5('Monte Carlo simulation: how the client\'s wealth develops in 5,000 scenarios ($m, today\'s dollars)')
+    order = [best, sq] + [p for p in tab.index if p not in (best, sq)]
+    c1, c2 = st.columns([1, 2.2], gap='large')
+    pick = c1.selectbox('Portfolio', order, format_func=lambda p: p + (' (recommended)' if p == best else ''), key='mc_pick')
+    paths, (p10, p50, p90) = plan['mc'][pick]
+    x = np.arange(age, A['plan_to_age'] + 1)
+    c1.markdown(f'<div class="box reco" style="margin-top:8px">Each grey line is one simulated life: a random career end from the '
+                f'Transfermarkt data and random 12-month blocks of market history. Red: the median; shaded: 8 of 10 scenarios lie in '
+                f'this band. Lines that leave the chart at the top are very good scenarios.<br><br>Lasts to 95: <b>{tab.loc[pick, SUCC]:.0%}</b><br>Median wealth at 67: '
+                f'<b>{money(tab.loc[pick, "Median wealth at 67 ($m, today)"], "m")}</b><br>Bad case (1 in 10) at 67: '
+                f'<b>{money(tab.loc[pick, "Bad case (10%) wealth at 67 ($m, today)"], "m")}</b></div>', unsafe_allow_html=True)
+    sp_df = pd.DataFrame([dict(path=i, age=a, w=v) for i, row in enumerate(paths) for a, v in zip(x, row)])
+    band_df = pd.DataFrame({'age': x, 'lo': p10, 'mid': p50, 'hi': p90})
+    i67 = min(max(67 - age, 1), len(p90) - 1)            # scale to the years up to 67; very good paths leave the chart at the top
+    ytop = max(float(np.nanmax(p90[: i67 + 1])) * 1.3, float(np.nanmax(p50)) * 0.6, 1.0)
+    xsc = alt.Scale(domain=[age, A['plan_to_age']], nice=False)
+    ysc = alt.Scale(domain=[0, ytop], nice=True, clamp=True)
+    spag = alt.Chart(sp_df).mark_line(strokeWidth=0.8, opacity=0.35, color=GREY, clip=True).encode(
+        x=alt.X('age:Q', title='Age', scale=xsc, axis=alt.Axis(format='d')),
+        y=alt.Y('w:Q', title=None, scale=ysc, axis=alt.Axis(format='$,.0f')), detail='path:N')
+    bandc = alt.Chart(band_df).mark_area(color=RED, opacity=0.12, clip=True).encode(x=alt.X('age:Q', scale=xsc), y=alt.Y('lo:Q', scale=ysc), y2='hi:Q')
+    midc = alt.Chart(band_df).mark_line(color=RED, strokeWidth=3, clip=True).encode(
+        x=alt.X('age:Q', scale=xsc), y=alt.Y('mid:Q', scale=ysc),
+        tooltip=[alt.Tooltip('age:Q', title='Age'), alt.Tooltip('mid:Q', title='Median ($m)', format='$,.1f'),
+                 alt.Tooltip('lo:Q', title='Bad case, 1 in 10 ($m)', format='$,.1f'), alt.Tooltip('hi:Q', title='Good case, 1 in 10 ($m)', format='$,.1f')])
+    with c2:
+        show(spag + bandc + midc, 340)
+
+    st.write('')
     h5(f'Spending per year after the career that lasts to 95 in 90% of scenarios ($k, today\'s dollars; dashed line: planned {money(plan_spend, "k")})')
     sp_ = tab[SUST].sort_values(ascending=False).reset_index().rename(columns={'index': 'portfolio', SUST: 'spend'})
     sp_['label'] = sp_['portfolio'].map(lambda p: pf_label(p) + (' (recommended)' if p == best else ''))
@@ -507,15 +632,14 @@ with t5:
         <li>Discuss insurance against a career-ending injury.</li>
         <li>Review the plan at every contract renewal.</li></ul></div>""", unsafe_allow_html=True)
     with c2:
-        h5('What changes the chance that the money lasts (percentage points)')
-        lev = plan['levers'].reset_index()
+        h5(f'What changes the chance that the money lasts (percentage points, today {sens_base:.0%})')
+        lev = sens_lev.reset_index()
         lev.columns = ['change', 'pp']
-        lev['pp'] *= 100
         lev['txt'] = lev['pp'].map(lambda v: f'{v:+.1f} pp')
         lev['pos'] = lev['pp'] > 0
         lim = max(abs(lev['pp']).max() * 2.1, 2)          # room for the value labels next to the bars
         y = alt.Y('change:N', sort=list(lev['change']), title=None, axis=alt.Axis(labelLimit=400, labelFontSize=12, labelPadding=8))
-        ch = alt.Chart(lev).mark_bar(cornerRadiusEnd=3, height=22).encode(
+        ch = alt.Chart(lev).mark_bar(cornerRadiusEnd=3, height=18).encode(
             y=y, x=alt.X('pp:Q', title=None, scale=alt.Scale(domain=[-lim, lim]), axis=alt.Axis(labelExpr="datum.value > 0 ? '+' + datum.value : datum.value")),
             color=alt.condition('datum.pp > 0', alt.value(TEAL), alt.value(RED)),
             tooltip=[alt.Tooltip('change:N', title='Change'), alt.Tooltip('pp:Q', title='Effect (pp)', format='+.1f')])
@@ -523,14 +647,44 @@ with t5:
         lbl = (base_l.transform_filter('datum.pos').mark_text(align='left', dx=6, fontSize=12, color='#333')
                + base_l.transform_filter('!datum.pos').mark_text(align='right', dx=-6, fontSize=12, color='#333'))
         zero = alt.Chart(pd.DataFrame({'x': [0]})).mark_rule(color=GREY).encode(x='x:Q')
-        show(ch + lbl + zero, 250)
+        show(ch + lbl + zero, 30 * len(lev) + 20)
+
+    st.write('')
+    h5(f'Chance the money lasts to 95 with {pf_label(best)}: spending after the career against the length of the career')
+    shift_names = {-2: '2 years earlier', -1: '1 earlier', 0: f'Expected ({med_exit})', 1: '1 later', 2: '2 years later'}
+    g = sens_grid.copy()
+    g.index = [f'{v:.0%} of today ({money(spend * v / 1e3, "k")})' for v in g.index]
+    gl = g.reset_index().melt('index', var_name='shift', value_name='p').rename(columns={'index': 'spending'})
+    gl['career'] = gl['shift'].map(shift_names)
+    gl['txt'] = gl['p'].map(lambda v: f'{v:.0%}')
+    gl['now'] = (gl['shift'] == 0) & gl['spending'].str.startswith(f'{spend_ret:.0%} ')
+    xg = alt.X('career:N', sort=[shift_names[d] for d in sorted(shift_names)], title='End of the career compared with the expected age',
+               axis=alt.Axis(orient='top', labelAngle=0, labelLimit=200, labelFontSize=12, labelOverlap=False))
+    yg = alt.Y('spending:N', sort=list(g.index), title='Spending after the career', axis=alt.Axis(labelLimit=300, labelFontSize=12))
+    cells = alt.Chart(gl).mark_rect(stroke='#FFFFFF', strokeWidth=2).encode(
+        x=xg, y=yg, color=alt.Color('p:Q', scale=alt.Scale(domain=[0, 1], range=['#EEF4F4', '#9DC0C2', TEAL]), legend=None),
+        tooltip=[alt.Tooltip('spending:N', title='Spending after the career'), alt.Tooltip('career:N', title='End of the career'),
+                 alt.Tooltip('p:Q', title='Money lasts to 95', format='.0%')])
+    now = alt.Chart(gl[gl['now']]).mark_rect(fill=None, stroke=INK, strokeWidth=2.5).encode(x=xg, y=yg)
+    txt = alt.Chart(gl).mark_text(fontSize=13, fontWeight='bold').encode(x=xg, y=yg, text='txt:N',
+                                                                        color=alt.condition('datum.p > 0.6', alt.value('#FFFFFF'), alt.value(INK)))
+    c1, c2 = st.columns([2.2, 1], gap='large')
+    with c1:
+        show(cells + now + txt, 36 * len(g) + 40)
+    with c2:
+        st.markdown(f'<div class="box reco">Each cell is the share of the 5,000 scenarios in which the money lasts to 95. The framed '
+                    f'cell is the current plan. Read across a row to see what an earlier or later end of the career does; read down a '
+                    f'column to see how much spending after the career the plan can carry.</div>', unsafe_allow_html=True)
+
     labels = {p: pf_label(p) for p in tab.index}
     with st.container(key='dl'):
-        st.download_button('Download the plan (Excel)', X.plan_workbook(tab, best, plan['levers'], client, labels),
+        st.download_button('Download the plan (Excel)', X.plan_workbook(tab, best, sens_lev / 100, client, labels),
                            file_name='client_plan.xlsx', mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    st.caption('Monte Carlo: career length from Transfermarkt exit rates; market returns drawn in 12-month blocks from Aug 2002 to Oct 2026, '
-               'the same draws for every portfolio. Limitations: one 24-year market history, constant inflation, no taxes on investment '
-               'returns, no currency risk.')
+    st.caption('How the plan is calculated: career length from Transfermarkt exit rates; market returns drawn in 12-month blocks from '
+               'Aug 2002 to Oct 2026, the same draws for every portfolio. Taxes: the tax rate in the sidebar applies to football income, '
+               f'income after the career is taxed at {A["side_tax_rate"]:.0%}; investment returns are modelled before taxes, because '
+               'taxes on capital gains depend on the country of residence after the career. Further limitations: one 24-year market '
+               f'history, constant inflation of {A["inflation"]:.1%}, no currency risk.')
 
 # ------------------------------------------------------------------ footer
 team = ''.join(f'<div>{n} ({i})</div>' for n, i in TEAM)

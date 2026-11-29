@@ -12,10 +12,10 @@ Our product, the **Second Half Strategy**, invests in US equities with two safet
 | | |
 |---|---|
 | **Open the app** | Streamlit Community Cloud link: *added after deployment* |
-| **Source code** | this repository; the default branch `v4` is the current version |
+| **Source code** | this repository; the default branch `v5` is the current version |
 | **Notebook and prospectus** | submitted on Moodle (`GroupW_Notebook_v2.ipynb`, investor prospectus PDF); the app uses the same functions |
 
-Optional app of the group assignment for *2270 Financial Modeling*, Nova SBE (T2 2026/27), **Group W**. Current version: **v4**.
+Optional app of the group assignment for *2270 Financial Modeling*, Nova SBE (T2 2026/27), **Group W**. Current version: **v5**.
 
 ## Objectives
 **Project objectives.**
@@ -42,8 +42,8 @@ Optional app of the group assignment for *2270 Financial Modeling*, Nova SBE (T2
 We built the app with the approach and the repository structure we learned in the Nova SBE course *Introduction to Programming* (and used for our project there, [Nova Campus Tycoon](https://github.com/MaximalAI/nova-campus-tycoon)):
 
 - **Specs first.** Every version starts with a written spec in `specs/` (Why / What / Out of scope / Done when). The "Done when" list is the acceptance test of that version.
-- **One branch per version.** `v1` to `v4` each live on their own branch; the default branch is always the newest version, so the history of decisions stays visible.
-- **Logic separated from the interface.** Python modules decide every number, the Streamlit page only shows them: `data.py` loads and checks the data, `core.py` and `planner.py` calculate (the same code as the submission notebook), `export.py` writes the Excel file, `app.py` draws.
+- **One branch per version.** `v1` to `v5` each live on their own branch; the default branch is always the newest version, so the history of decisions stays visible.
+- **Logic separated from the interface.** Python modules decide every number, the Streamlit page only shows them: `data.py` loads and checks the data, `core.py` and `planner.py` calculate (the same code as the submission notebook), `sensitivity.py` tests one change at a time with the same functions, `export.py` writes the Excel file, `app.py` draws.
 - **All inputs in one place.** Client inputs and model assumptions live in `CLIENT` / `ASSUMPTIONS` (`planner.py`) and the constants at the top of `core.py`; nothing is hard-coded in the logic.
 - **Automated tests for the rules.** pytest on synthetic data (no internet), written for each version, for example the look-ahead test, the Monte Carlo checks and the data-loading checks.
 - **Reproducible setup with uv.** `pyproject.toml` and `uv.lock` pin the packages; `uv sync`, `uv run pytest`, `uv run streamlit run app.py` work the same on every computer.
@@ -90,7 +90,7 @@ Streamlit opens the app at <http://localhost:8501>. It needs an internet connect
 Update an existing copy to the newest version:
 ```bash
 cd footballer-wealth-planner
-git fetch origin && git checkout v4 && git pull
+git fetch origin && git checkout v5 && git pull
 uv run streamlit run app.py
 ```
 
@@ -100,10 +100,10 @@ Without uv: `pip install -r requirements.txt` and `streamlit run app.py`.
 ```bash
 uv run pytest
 ```
-23 tests on synthetic data, no internet needed. Details: `docs/testing.md`.
+30 tests on synthetic data, no internet needed. Details: `docs/testing.md`.
 
 ## What the app does
-**Sidebar: client intake.** Age, position, contract length, salary, bonuses, sponsoring, tax and fees, wealth and its equity share today, spending while playing and after, side income, pension, and the largest loss the client accepts. Amounts are typed in dollars and shown with thousands separators.
+**Sidebar: client intake.** Age, position, contract length, salary, bonuses, sponsoring, tax and fees, wealth and its equity share today, spending while playing and after, side income, pension, and the largest loss the client accepts. Change any inputs, then click **Calculate the plan**: the inputs are checked first (sensible ranges, contract not ending before today's age) and problems are explained in plain language.
 
 **KPI row.** The row shows five numbers:
 - median age his career ends;
@@ -118,9 +118,9 @@ uv run pytest
 |---|---|
 | Career | How likely is he to still be playing at each age, and how does a player's market value change with age? (Transfermarkt data, by position) |
 | Status quo | What does he earn, spend and save, and how much of his lifetime income comes before the career ends? |
-| Strategy | What would the client's wealth be worth today if invested in a chosen year, in the strategy, 60/40 or the S&P 500? Hover to read every month; plus the performance table and the monthly equity share |
-| Financial plan | For each portfolio: how often does the money last to 95, and how deep did it fall historically? Plus the chance that money is still left at each age, and the sustainable spending |
-| Recommendation | Which portfolio, how much the client can spend, what helps or hurts most (levers), and the plan as an Excel download |
+| Strategy | What would the client's wealth be worth today if invested in a chosen year, in the strategy, 60/40 or the S&P 500? One chart with the value on top and the strategy's monthly equity share below (one hover reads both); plus the performance table and the drawdowns since 2002 |
+| Financial plan | For each portfolio: how often does the money last to 95, and how deep did it fall historically? The chance that money is still left at each age, the Monte Carlo simulation (60 of 5,000 wealth paths with median and range, any portfolio) and the sustainable spending |
+| Recommendation | Which portfolio, how much the client can spend, 12 sensitivities (career, spending, side income, tax, inflation, pension), a two-way table of spending against career length, and the plan as an Excel download |
 
 **Data sources.**
 - Yahoo Finance: SPY, SHY, IEF and ^SP500TR, monthly, plus daily SPY for volatility.
