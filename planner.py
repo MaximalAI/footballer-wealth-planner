@@ -193,6 +193,21 @@ def mix(r_a, r_b, w):
     return np.log(w * np.exp(r_a) + (1 - w) * np.exp(r_b))
 
 
+def after_tax(r, tax):
+    '''Annual log returns (paths x years) after tax on investment gains. Each year the gain is taxed at `tax`; a loss is
+    carried forward and offsets later gains first (loss carry-forward, measured as a share of wealth). tax = 0 changes nothing.'''
+    if not tax:
+        return r
+    gain = np.atleast_2d(np.expm1(r))
+    out, pool = np.empty_like(gain), np.zeros(gain.shape[0])
+    for t in range(gain.shape[1]):
+        g = gain[:, t]
+        taxable = np.maximum(g - pool, 0.0)
+        pool = np.maximum(pool - np.maximum(g, 0.0), 0.0) + np.maximum(-g, 0.0)
+        out[:, t] = g - tax * taxable
+    return np.log1p(out).reshape(np.shape(r))
+
+
 def sustainable_spending(client, growth, exits, r, A=ASSUMPTIONS, lo=0.2, hi=3.0):
     '''Largest post-career spending (multiple of the planned level) that lasts to plan_to_age in A['confidence'] of paths.'''
     for _ in range(25):
@@ -233,6 +248,7 @@ def make_plan(client, careers, players, vals, monthly, A=ASSUMPTIONS, n=None):
     R = bootstrap_returns(monthly, n, len(ages), rng, A['block'])
     sq = f"Status quo ({client['equity_share_now']:.0%} equities)"
     R[sq] = mix(R['S&P 500'], R['Treasury bills'], client['equity_share_now'])
+    R = {k: after_tax(v, client.get('capital_gains_tax', 0.0)) for k, v in R.items()}     # app extension: tax on gains
     deflator = (1 + A['inflation']) ** np.arange(len(ages) + 1)
 
     def mdd_hist(k):

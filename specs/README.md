@@ -9,3 +9,4 @@ One spec per version. Each spec says **Why** (the problem), **What** (the change
 | `v3-usability-and-fixes.md` | v3 | Team review fixes: loading window, fixed header, aligned inputs, thousands separators, interactive backtest, clearer charts, Excel download, neutral wording |
 | `v4-reliable-loading.md` | v4 | Data checks, retries and an offline copy (`data.py`), clear error message instead of a traceback; README on the approach from Introduction to Programming |
 | `v5-plan-button-and-analysis.md` | v5 | Calculate button and checked inputs, value and equity share in one chart, drawdowns, Monte Carlo paths, 12 sensitivities and a two-way table |
+| `v6-tax-on-investment-gains.md` | v6 | Tax on investment gains as an input (default 25%, loss carry-forward), larger Monte Carlo chart |

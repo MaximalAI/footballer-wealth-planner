@@ -19,6 +19,7 @@ def test_defaults_are_valid():
     ns = load_checks()
     problems, client = ns['check_inputs'](ns['DEFAULTS'])
     assert problems == [] and client['salary'] == 2_000_000 and client['tax_rate'] == 0.45
+    assert client['capital_gains_tax'] == 0.25
 
 
 def test_amounts_accept_separators_and_reject_text():

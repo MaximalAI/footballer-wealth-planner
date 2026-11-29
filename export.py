@@ -90,13 +90,14 @@ def plan_workbook(table, best, levers, client, labels):
              'salary': ('Gross salary ($ p.a.)', '$#,##0'), 'bonus_share': ('Bonus (% of salary)', '0%'),
              'endorsements': ('Sponsoring ($ p.a.)', '$#,##0'), 'tax_rate': ('Tax rate', '0%'), 'cost_share': ('Agent and advisor fees', '0%'),
              'wealth': ('Liquid wealth today ($)', '$#,##0'), 'equity_share_now': ('Share in equities today', '0%'),
+             'capital_gains_tax': ('Tax rate on investment gains', '0%'),
              'spend_active': ('Spending while playing ($ p.a.)', '$#,##0'), 'spend_retired_share': ('Spending after the career (% of today)', '0%'),
              'side_income': ('Side income ($ p.a.)', '$#,##0'), 'side_income_until': ('Side income until age', '0'),
              'pension': ('Pension ($ p.a.)', '$#,##0'), 'pension_age': ('Pension from age', '0'), 'max_loss': ('Largest loss accepted', '0%')}
     r = 4
     for key, (label, fmt) in names.items():
         a = ws3.cell(row=r, column=1, value=label)
-        b = ws3.cell(row=r, column=2, value=client[key])
+        b = ws3.cell(row=r, column=2, value=client.get(key, 0))
         a.font = b.font = Font(name='Arial', size=10, color=INK)
         a.border = b.border = THIN
         b.alignment = Alignment(horizontal='right')

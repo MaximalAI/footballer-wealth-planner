@@ -24,7 +24,8 @@ All inputs live in two dictionaries: `CLIENT` and `ASSUMPTIONS` in `planner.py` 
 | `early_end_prob` | 1% p.a. | Injury risk before the contract ends (assumption) |
 | `endorse_decay` | 50% p.a. | Sponsors leave quickly after retirement (assumption) |
 | `side_tax_rate` | 35% | Assumption |
+| `capital_gains_tax` (client input) | 25% by default, 0 to 50% in the sidebar | Close to the German flat tax on investment income; gains are taxed every year after offsetting earlier losses (loss carry-forward). 0% reproduces the notebook |
 | `n_paths`, `block`, `seed` | 5,000, 12 months, 2270 | Same as the notebook, so the numbers match |
 | `confidence` | 90% | Sustainable spending definition |
 
-Illustrative client (defaults in the sidebar): age 29, midfielder, contract to 31, salary $2m, bonus 15%, endorsements $150k, tax 45%, costs 5%, wealth $3m with 10% in equities, spending $400k while playing and 75% of that afterwards, side income $120k to 50, pension $30k from 67, maximum loss he accepts 20%.
+Illustrative client (defaults in the sidebar): age 29, midfielder, contract to 31, salary $2m, bonus 15%, endorsements $150k, tax 45%, costs 5%, wealth $3m with 10% in equities, spending $400k while playing and 75% of that afterwards, side income $120k to 50, pension $30k from 67, maximum loss accepted 20%, tax on investment gains 25%.

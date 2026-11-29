@@ -26,7 +26,8 @@ Monthly log returns, risk-free rate = FRED 3-month T-bill (TB3MS), converted to 
 2. **Income.** Salary is fixed until the contract ends, then follows the median change of a player's *own* market value at that age, damped by a wage elasticity of 0.5. Plus bonuses and endorsements; after tax (45%) and costs (5%).
 3. **Spending and later income.** While playing: planned spending. After the career: 75% of that (lifestyle is sticky), side income until 50 and a pension from 67, all growing with inflation.
 4. **Monte Carlo.** 5,000 paths. Each path draws a career end and a sequence of yearly returns: for every year a random 12-month block of history (block bootstrap keeps crash clustering). The same blocks are used for every portfolio (common random numbers), so differences between portfolios are not noise.
-5. **Success.** Wealth never falls below zero before age 95.
-6. **Sustainable spending.** The highest post-career spending that still succeeds in 90% of paths, found by bisection.
-7. **Recommendation.** Among the portfolios whose historical max drawdown is at most the client's stated maximum loss, the one with the highest success rate.
-8. **Levers.** Change one input (one more season, two seasons less, 10% less spending, no side income) and show how much the success rate changes.
+5. **Tax on investment gains** (`planner.after_tax`, since v6). Each simulated year the gain is taxed at the client's rate; a loss is carried forward and offsets later gains first. Applied to every portfolio before the simulation. The backtest on the Strategy tab is shown before tax.
+6. **Success.** Wealth never falls below zero before age 95.
+7. **Sustainable spending.** The highest post-career spending that still succeeds in 90% of paths, found by bisection.
+8. **Recommendation.** Among the portfolios whose historical max drawdown is at most the client's stated maximum loss, the one with the highest success rate.
+9. **Levers.** Change one input (one more season, two seasons less, 10% less spending, no side income) and show how much the success rate changes.

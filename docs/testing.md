@@ -4,7 +4,7 @@
 uv run pytest
 ```
 
-All tests use synthetic data and need no internet connection (30 tests, about 2 seconds).
+All tests use synthetic data and need no internet connection (33 tests, about 2 seconds).
 
 | File | What it proves |
 |---|---|

@@ -77,3 +77,26 @@ def test_sustainable_spending_is_lower_when_we_demand_more_confidence():
     low = P.sustainable_spending(CLIENT, GROWTH, exits, r, dict(A, confidence=0.5))
     high = P.sustainable_spending(CLIENT, GROWTH, exits, r, dict(A, confidence=0.95))
     assert high < low
+
+
+def test_tax_on_gains_lowers_good_years_and_leaves_losses():
+    r = np.log(np.array([1.10, 0.90, 1.00]))                  # +10%, -10%, 0%
+    out = np.expm1(P.after_tax(r, 0.25))
+    assert np.allclose(out, [0.075, -0.10, 0.0])
+    assert P.after_tax(r, 0.0) is r                            # no tax: unchanged (same as the notebook)
+
+
+def test_losses_are_carried_forward():
+    r = np.log(np.array([[0.90, 1.15, 1.10]]))                 # -10%, then +15% (only 5% taxable), then +10% (all taxable)
+    out = np.expm1(P.after_tax(r, 0.25))
+    assert np.allclose(out, [[-0.10, 0.15 - 0.25 * 0.05, 0.10 * 0.75]])
+
+
+def test_higher_tax_on_gains_never_helps():
+    import sensitivity as S
+    rng = np.random.default_rng(5)
+    exits = rng.integers(32, 38, 300)
+    r = rng.normal(0.05, 0.12, (300, A['plan_to_age'] - CLIENT['age']))
+    low = S.success(dict(CLIENT, capital_gains_tax=0.0), GROWTH, exits, r, A)
+    high = S.success(dict(CLIENT, capital_gains_tax=0.4), GROWTH, exits, r, A)
+    assert high <= low

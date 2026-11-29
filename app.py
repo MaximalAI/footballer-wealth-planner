@@ -159,7 +159,7 @@ def run_sensitivity(client_items, best, n=None):
 # ------------------------------------------------------------------ sidebar: client intake (a form: nothing is computed until the button)
 POSITIONS = ['Goalkeeper', 'Defender', 'Midfield', 'Attack']
 DEFAULTS = dict(name='Bundesliga midfielder', age=29, position='Midfield', contract=31, salary='2,000,000', bonus=15,
-                endorse='150,000', tax=45, costs=5, wealth='3,000,000', eq_now=10, spend='400,000', spend_ret=75,
+                endorse='150,000', tax=45, costs=5, wealth='3,000,000', eq_now=10, cgt=25, spend='400,000', spend_ret=75,
                 side='120,000', side_until=50, pension='30,000', max_loss=20)
 # dollar fields: label for messages and the range that makes sense for a professional footballer
 AMOUNTS = {'salary': ('Gross salary', 0, 100_000_000), 'endorse': ('Sponsoring', 0, 50_000_000),
@@ -195,6 +195,7 @@ def check_inputs(v):
     return [], dict(name=str(v['name']).strip(), age=int(v['age']), position=v['position'], contract_until_age=int(v['contract']),
                     salary=money_['salary'], bonus_share=v['bonus'] / 100, endorsements=money_['endorse'], tax_rate=v['tax'] / 100,
                     cost_share=v['costs'] / 100, wealth=money_['wealth'], equity_share_now=v['eq_now'] / 100,
+                    capital_gains_tax=v['cgt'] / 100,
                     spend_active=money_['spend'], spend_retired_share=v['spend_ret'] / 100, side_income=money_['side'],
                     side_income_until=int(v['side_until']), pension=money_['pension'], pension_age=67, max_loss=v['max_loss'] / 100)
 
@@ -233,6 +234,7 @@ with st.sidebar:
         st.markdown('### Wealth and spending')
         st.text_input('Liquid wealth today ($)', key='in_wealth')
         st.slider('Share in equities today', 0, 100, format='%d%%', key='in_eq_now')
+        st.slider('Tax rate on investment gains', 0, 50, format='%d%%', key='in_cgt')
         st.text_input('Spending while playing ($ per year)', key='in_spend')
         st.slider('Spending after the career (% of today)', 30, 120, format='%d%%', key='in_spend_ret')
         st.markdown('### After the career')
@@ -582,8 +584,8 @@ with t4:
                 f'<b>{money(tab.loc[pick, "Bad case (10%) wealth at 67 ($m, today)"], "m")}</b></div>', unsafe_allow_html=True)
     sp_df = pd.DataFrame([dict(path=i, age=a, w=v) for i, row in enumerate(paths) for a, v in zip(x, row)])
     band_df = pd.DataFrame({'age': x, 'lo': p10, 'mid': p50, 'hi': p90})
-    i67 = min(max(67 - age, 1), len(p90) - 1)            # scale to the years up to 67; very good paths leave the chart at the top
-    ytop = max(float(np.nanmax(p90[: i67 + 1])) * 1.3, float(np.nanmax(p50)) * 0.6, 1.0)
+    i67 = min(max(67 - age, 1), len(p90) - 1)            # the years up to 67 and the whole median stay visible; very good paths leave at the top
+    ytop = max(float(np.nanmax(p90[: i67 + 1])) * 1.3, float(np.nanmax(p50)) * 1.08, 1.0)
     xsc = alt.Scale(domain=[age, A['plan_to_age']], nice=False)
     ysc = alt.Scale(domain=[0, ytop], nice=True, clamp=True)
     spag = alt.Chart(sp_df).mark_line(strokeWidth=0.8, opacity=0.35, color=GREY, clip=True).encode(
@@ -595,7 +597,7 @@ with t4:
         tooltip=[alt.Tooltip('age:Q', title='Age'), alt.Tooltip('mid:Q', title='Median ($m)', format='$,.1f'),
                  alt.Tooltip('lo:Q', title='Bad case, 1 in 10 ($m)', format='$,.1f'), alt.Tooltip('hi:Q', title='Good case, 1 in 10 ($m)', format='$,.1f')])
     with c2:
-        show(spag + bandc + midc, 340)
+        show(spag + bandc + midc, 475)
 
     st.write('')
     h5(f'Spending per year after the career that lasts to 95 in 90% of scenarios ($k, today\'s dollars; dashed line: planned {money(plan_spend, "k")})')
@@ -651,7 +653,7 @@ with t5:
 
     st.write('')
     h5(f'Chance the money lasts to 95 with {pf_label(best)}: spending after the career against the length of the career')
-    shift_names = {-2: '2 years earlier', -1: '1 earlier', 0: f'Expected ({med_exit})', 1: '1 later', 2: '2 years later'}
+    shift_names = {-2: '-2 years', -1: '-1 year', 0: f'Expected ({med_exit})', 1: '+1 year', 2: '+2 years'}
     g = sens_grid.copy()
     g.index = [f'{v:.0%} of today ({money(spend * v / 1e3, "k")})' for v in g.index]
     gl = g.reset_index().melt('index', var_name='shift', value_name='p').rename(columns={'index': 'spending'})
@@ -681,10 +683,11 @@ with t5:
         st.download_button('Download the plan (Excel)', X.plan_workbook(tab, best, sens_lev / 100, client, labels),
                            file_name='client_plan.xlsx', mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     st.caption('How the plan is calculated: career length from Transfermarkt exit rates; market returns drawn in 12-month blocks from '
-               'Aug 2002 to Oct 2026, the same draws for every portfolio. Taxes: the tax rate in the sidebar applies to football income, '
-               f'income after the career is taxed at {A["side_tax_rate"]:.0%}; investment returns are modelled before taxes, because '
-               'taxes on capital gains depend on the country of residence after the career. Further limitations: one 24-year market '
-               f'history, constant inflation of {A["inflation"]:.1%}, no currency risk.')
+               'Aug 2002 to Oct 2026, the same draws for every portfolio. Taxes: the sidebar tax rate applies to football income, '
+               f'income after the career is taxed at {A["side_tax_rate"]:.0%}, and investment gains are taxed at '
+               f'{client["capital_gains_tax"]:.0%} in the year they occur, after offsetting earlier losses (loss carry-forward). '
+               'The backtest on the Strategy tab is shown before taxes. Further limitations: one 24-year market history, constant '
+               f'inflation of {A["inflation"]:.1%}, no currency risk.')
 
 # ------------------------------------------------------------------ footer
 team = ''.join(f'<div>{n} ({i})</div>' for n, i in TEAM)
