@@ -1,0 +1,37 @@
+# Architecture
+
+## In one sentence
+The notebook decides every number; the app reuses the **same functions** and only adds a user interface.
+
+## Modules
+
+| File | Role | Notebook sections with the same code |
+|---|---|---|
+| `app.py` | Streamlit page: sidebar intake form, KPI row, five tabs, charts (Altair). No finance logic. | none |
+| `core.py` | Market side: download data (yfinance, FRED), trend + volatility-target backtest, transaction costs, performance measures, the universe of portfolios we can offer. | 4 to 8 |
+| `planner.py` | Client side: Transfermarkt career data, exit hazards, salary path, cash flows, Monte Carlo, sustainable spending, recommendation and levers. | 1 to 3, 12 to 13 |
+| `assets/` | Nova SBE logo (SVG and PNG). | |
+| `.streamlit/config.toml` | Theme (colours inspired by the UBS Wealth Management web guidelines). | |
+| `tests/` | pytest on synthetic data. | 7 (look-ahead test) |
+
+## Data flow
+
+```
+Yahoo Finance (SPY, SHY, IEF, ^SP500TR) ─┐
+FRED TB3MS (risk-free) ──────────────────┼─> core.load_market_data ─> core.market_universe ─┐
+                                         │                                                  │ monthly net log returns
+Transfermarkt dataset (players, values) ──┴─> planner.load_career_data ─> prepare_careers ──┤ of every portfolio
+                                                                                            v
+Sidebar inputs (client) ───────────────────────────────────────────────> planner.make_plan ─> tables, paths, levers
+                                                                                            v
+                                                                                   app.py: tabs and charts
+```
+
+## Caching
+- `st.cache_data` caches the downloads (market data, career data) and the market universe, so they run once per server start.
+- The plan is recomputed when an input in the sidebar changes. With 5,000 paths this takes a few seconds.
+
+## Why this design
+- **One source of truth.** Graders receive the notebook; the app must give the same numbers. Copying the functions verbatim (and checking the headline numbers against the notebook with the same seed) is simpler and safer than a shared package the notebook would have to install.
+- **No data files.** Everything is downloaded at start-up through public endpoints, as the assignment requires for the notebook.
+- **No keys or secrets.** None of the sources needs an API key.

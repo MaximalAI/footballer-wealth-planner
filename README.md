@@ -1,0 +1,114 @@
+# Footballer Wealth Planner
+
+A dashboard for a wealth manager whose client is a professional footballer. Enter the client's age, position, contract, income, spending and how much loss he can stomach. The app shows:
+
+- how long his top-flight career is likely to last;
+- how much of his lifetime income he earns before then;
+- whether his money lasts to age 95 under each portfolio;
+- which portfolio we recommend.
+
+Our product, the **Second Half Strategy**, invests in US equities with two safety rules: a trend filter and a volatility target.
+
+| | |
+|---|---|
+| **Open the app** | Streamlit Community Cloud link: *added after deployment* |
+| **Source code** | this repository; the default branch `v2` is the current version |
+| **Notebook and prospectus** | submitted on Moodle (`GroupW_Notebook_v2.ipynb`, investor prospectus PDF); the app uses the same functions |
+
+Optional app of the group assignment for *2270 Financial Modeling*, Nova SBE (T2 2026/27), **Group W**. Current version: **v2**.
+
+## Objectives
+**Project objectives.**
+- Turn the backtest of our strategy into an answer for one concrete client: "So what does this mean for me?"
+- Keep every number identical to the submission notebook: `core.py` and `planner.py` are the notebook's own functions; `app.py` only draws.
+- Let the user change meaningful assumptions (career, income, spending, loss tolerance) and immediately see:
+  - the strategy's performance against the S&P 500 and a 60/40 portfolio;
+  - the effect on the client's plan.
+- Work in small, reviewable steps: one branch and one spec per version, automated tests for the core calculations.
+
+**Client objective.** Make the money a footballer earns in 6 to 10 years last for the next 60, without a drawdown he would panic-sell in.
+
+## Team
+| Name | Student number |
+|---|---|
+| Maximilian Friedrich Kienzle | 79927 |
+| Marvin Jan Kramer | 79997 |
+| Jonas Vasterling | 66801 |
+| Jan Andreas Hoffmann | 81217 |
+| Vincent Wilhelm Barth | 80438 |
+| Emmanuel-antonio Mnich | 79848 |
+
+## Documentation: where to start
+1. **This README:** what the app does and how to run it.
+2. **`docs/model-logic.md`:** every calculation in plain words:
+   - the strategy and the performance measures;
+   - career data, cash flows and the Monte Carlo;
+   - the recommendation.
+3. **`docs/assumptions.md`:** every input with its value and source.
+4. **`docs/architecture.md`:** modules, data flow, caching, and why the app reuses the notebook's functions.
+5. **`docs/testing.md`:** what each test proves.
+6. **`specs/`:** one spec per version (Why / What / Out of scope / Done when).
+
+## How to run the application
+### Option 1: open the link (recommended)
+Open the Streamlit link above in any browser. Nothing to install.
+
+### Option 2: run it on your own computer
+**Installation**
+1. Install Python 3.11 or newer and [uv](https://docs.astral.sh/uv/):
+   ```bash
+   # macOS / Linux
+   curl -LsSf https://astral.sh/uv/install.sh | sh
+   # Windows (PowerShell)
+   powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+   ```
+2. Get the code and install the dependencies (uv reads `pyproject.toml` and `uv.lock`):
+   ```bash
+   git clone https://github.com/MaximalAI/footballer-wealth-planner.git
+   cd footballer-wealth-planner
+   uv sync
+   ```
+
+**Run**
+```bash
+uv run streamlit run app.py
+```
+Streamlit opens the app at <http://localhost:8501>. It needs an internet connection, because it downloads the market data and the career data at start-up. The first start takes about a minute (download plus 5,000 Monte Carlo paths); after that, changes in the sidebar take a few seconds.
+
+Without uv: `pip install -r requirements.txt` and `streamlit run app.py`.
+
+## Run the tests
+```bash
+uv run pytest
+```
+16 tests on synthetic data, no internet needed. Details: `docs/testing.md`.
+
+## What the app does
+**Sidebar: client intake.** Age, position, contract length, salary, bonuses, endorsements, tax and costs, wealth and its equity share today, spending while playing and after, side income, pension, and the largest loss he says he could sit through.
+
+**KPI row.** The row shows five numbers:
+- median age his career ends;
+- whether his current portfolio lasts to 95;
+- the recommended portfolio;
+- its success rate;
+- the spending it can sustain.
+
+**Tabs**
+
+| Tab | Question it answers |
+|---|---|
+| Career | How likely is he to still be playing at each age, and how does a player's market value change with age? (Transfermarkt data, by position) |
+| Status quo | What does he earn, spend and save, and how much of his lifetime income comes before the career ends? |
+| Strategy | How did the strategy do against the S&P 500 and 60/40 since 2002? Includes growth of $1, the performance table and drawdowns |
+| Financial plan | For each portfolio: how often does the money last to 95, and how deep did it fall historically? Plus a wealth fan chart |
+| Recommendation | Which portfolio, how much he can spend, and what helps or hurts most (levers) |
+
+**Data sources.**
+- Yahoo Finance: SPY, SHY, IEF and ^SP500TR, monthly, plus daily SPY for volatility.
+- FRED TB3MS: risk-free rate.
+- Transfermarkt dataset by dcaribou: players and market values.
+
+All data are downloaded at start-up. No API keys and no data files.
+
+## Disclaimer
+Student project, Nova School of Business and Economics. The colour scheme is inspired by the UBS Wealth Management web guidelines; the project is not affiliated with or endorsed by UBS. For illustration only, not investment advice.
