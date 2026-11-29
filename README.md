@@ -1,10 +1,10 @@
 # Footballer Wealth Planner
 
-A dashboard for a wealth manager whose client is a professional footballer. Enter the client's age, position, contract, income, spending and how much loss he can stomach. The app shows:
+A dashboard for a wealth manager whose client is a professional footballer. Enter the client's age, position, contract, income, spending and the largest loss the client accepts. The app shows:
 
-- how long his top-flight career is likely to last;
-- how much of his lifetime income he earns before then;
-- whether his money lasts to age 95 under each portfolio;
+- how long the top-flight career is likely to last;
+- how much of the lifetime income comes before then;
+- whether the money lasts to age 95 under each portfolio;
 - which portfolio we recommend.
 
 Our product, the **Second Half Strategy**, invests in US equities with two safety rules: a trend filter and a volatility target.
@@ -12,10 +12,10 @@ Our product, the **Second Half Strategy**, invests in US equities with two safet
 | | |
 |---|---|
 | **Open the app** | Streamlit Community Cloud link: *added after deployment* |
-| **Source code** | this repository; the default branch `v2` is the current version |
+| **Source code** | this repository; the default branch `v3` is the current version |
 | **Notebook and prospectus** | submitted on Moodle (`GroupW_Notebook_v2.ipynb`, investor prospectus PDF); the app uses the same functions |
 
-Optional app of the group assignment for *2270 Financial Modeling*, Nova SBE (T2 2026/27), **Group W**. Current version: **v2**.
+Optional app of the group assignment for *2270 Financial Modeling*, Nova SBE (T2 2026/27), **Group W**. Current version: **v3**.
 
 ## Objectives
 **Project objectives.**
@@ -73,7 +73,14 @@ Open the Streamlit link above in any browser. Nothing to install.
 ```bash
 uv run streamlit run app.py
 ```
-Streamlit opens the app at <http://localhost:8501>. It needs an internet connection, because it downloads the market data and the career data at start-up. The first start takes about a minute (download plus 5,000 Monte Carlo paths); after that, changes in the sidebar take a few seconds.
+Streamlit opens the app at <http://localhost:8501>. It needs an internet connection, because it downloads the market data and the career data at start-up. A loading window shows the progress: the first start takes about a minute (download plus 5,000 Monte Carlo paths); after that, changes in the sidebar take a few seconds.
+
+Update an existing copy to the newest version:
+```bash
+cd footballer-wealth-planner
+git fetch origin && git checkout v3 && git pull
+uv run streamlit run app.py
+```
 
 Without uv: `pip install -r requirements.txt` and `streamlit run app.py`.
 
@@ -81,10 +88,10 @@ Without uv: `pip install -r requirements.txt` and `streamlit run app.py`.
 ```bash
 uv run pytest
 ```
-16 tests on synthetic data, no internet needed. Details: `docs/testing.md`.
+17 tests on synthetic data, no internet needed. Details: `docs/testing.md`.
 
 ## What the app does
-**Sidebar: client intake.** Age, position, contract length, salary, bonuses, endorsements, tax and costs, wealth and its equity share today, spending while playing and after, side income, pension, and the largest loss he says he could sit through.
+**Sidebar: client intake.** Age, position, contract length, salary, bonuses, sponsoring, tax and fees, wealth and its equity share today, spending while playing and after, side income, pension, and the largest loss the client accepts. Amounts are typed in dollars and shown with thousands separators.
 
 **KPI row.** The row shows five numbers:
 - median age his career ends;
@@ -99,9 +106,9 @@ uv run pytest
 |---|---|
 | Career | How likely is he to still be playing at each age, and how does a player's market value change with age? (Transfermarkt data, by position) |
 | Status quo | What does he earn, spend and save, and how much of his lifetime income comes before the career ends? |
-| Strategy | How did the strategy do against the S&P 500 and 60/40 since 2002? Includes growth of $1, the performance table and drawdowns |
-| Financial plan | For each portfolio: how often does the money last to 95, and how deep did it fall historically? Plus a wealth fan chart |
-| Recommendation | Which portfolio, how much he can spend, and what helps or hurts most (levers) |
+| Strategy | What would the client's wealth be worth today if invested in a chosen year, in the strategy, 60/40 or the S&P 500? Hover to read every month; plus the performance table and the monthly equity share |
+| Financial plan | For each portfolio: how often does the money last to 95, and how deep did it fall historically? Plus the chance that money is still left at each age, and the sustainable spending |
+| Recommendation | Which portfolio, how much the client can spend, what helps or hurts most (levers), and the plan as an Excel download |
 
 **Data sources.**
 - Yahoo Finance: SPY, SHY, IEF and ^SP500TR, monthly, plus daily SPY for volatility.
@@ -110,5 +117,5 @@ uv run pytest
 
 All data are downloaded at start-up. No API keys and no data files.
 
-## Disclaimer
-Student project, Nova School of Business and Economics. The colour scheme is inspired by the UBS Wealth Management web guidelines; the project is not affiliated with or endorsed by UBS. For illustration only, not investment advice.
+## Project
+Nova SBE project, 2270 Financial Modeling, Group W.

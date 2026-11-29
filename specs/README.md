@@ -5,4 +5,5 @@ One spec per version. Each spec says **Why** (the problem), **What** (the change
 | Spec | Version | Summary |
 |---|---|---|
 | `v1-dashboard.md` | v1 | First dashboard: client intake, five tabs, same functions as the notebook |
-| `v2-serious-style-and-repo.md` | v2 | Serious look (UBS-inspired colours, Nova logo), no overlapping labels, equal-height KPI boxes, own repository with docs and tests |
+| `v2-serious-style-and-repo.md` | v2 | Serious look (red accent, warm greys, Nova logo), no overlapping labels, equal-height KPI boxes, own repository with docs and tests |
+| `v3-usability-and-fixes.md` | v3 | Team review fixes: loading window, fixed header, aligned inputs, thousands separators, interactive backtest, clearer charts, Excel download, neutral wording |

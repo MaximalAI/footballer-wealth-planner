@@ -1,6 +1,6 @@
 [project]
 name = "footballer-wealth-planner"
-version = "2.0.0"
+version = "3.0.0"
 description = "Streamlit dashboard for Group W (2270 Financial Modeling, Nova SBE): trend-following US equities with volatility targeting, applied to the financial plan of a professional footballer."
 requires-python = ">=3.11"
 dependencies = [
@@ -9,6 +9,7 @@ dependencies = [
     "numpy>=1.26",
     "yfinance>=0.2.50",
     "altair>=5.0",
+    "openpyxl>=3.1",
 ]
 
 [dependency-groups]
