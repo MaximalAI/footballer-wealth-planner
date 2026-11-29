@@ -2,7 +2,7 @@
 
 ## Project
 Footballer Wealth Planner, the optional app of Group W (2270 Financial Modeling, Nova SBE). Streamlit dashboard around the same functions as the submission notebook `GroupW_Notebook_v2.ipynb`.
-- Current version: the spec named in the prompt, for example `specs/v3-usability-and-fixes.md`
+- Current version: the spec named in the prompt, for example `specs/v4-reliable-loading.md`
 - Architecture: `docs/architecture.md`, model in detail: `docs/model-logic.md`, inputs: `docs/assumptions.md`, tests: `docs/testing.md`
 
 ## Commands
@@ -12,6 +12,7 @@ Footballer Wealth Planner, the optional app of Group W (2270 Financial Modeling,
 
 ## Structure
 - `app.py`: Streamlit page (UI only).
+- `data.py`: loads the market and career data with checks, retries and a local copy in `~/.cache/footballer-wealth-planner/`.
 - `export.py`: Excel download of the plan (formatting only, no finance logic).
 - `core.py`: market data, backtest, performance (same code as notebook Sections 4 to 8).
 - `planner.py`: career data, cash flows, Monte Carlo, recommendation (same code as Sections 1 to 3 and 12 to 13).
@@ -24,7 +25,7 @@ Footballer Wealth Planner, the optional app of Group W (2270 Financial Modeling,
 - Decisions at month t may only use data up to t (`shift(1)`); the look-ahead test must keep passing.
 - Only libraries from the course: numpy, pandas, yfinance, streamlit (+ altair for charts, openpyxl for the Excel download).
 - User-facing text: English, gender-neutral ("the client"), numbers with thousands separators (1,000), no middle dots as separators.
-- Never commit data files, `.env` or secrets. No em dashes in texts.
+- Never commit data files (the offline copy stays in the user's home folder), `.env` or secrets. No em dashes in texts.
 
 ## Branch rules
 - Never work directly on `main`. One branch per version (`v1`, `v2`, ...), with a spec in `specs/`.

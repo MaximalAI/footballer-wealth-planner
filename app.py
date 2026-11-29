@@ -12,6 +12,7 @@ import pandas as pd
 import streamlit as st
 
 import core as M          # market data, backtest, performance (same code as notebook Sections 4-8)
+import data as D          # loading with retries, checks and a local fallback copy
 import export as X        # Excel download (presentation only)
 import planner as P       # client planning model (same code as notebook Sections 1-3, 12-13)
 
@@ -119,21 +120,20 @@ def overlay(title, note, steps):
 
 
 # ------------------------------------------------------------------ data (cached once per server start)
+# a failed download raises DataUnavailable; st.cache_resource does not keep exceptions, so the next run tries again
 @st.cache_resource(show_spinner=False)
 def career_data():
-    players, vals = P.load_career_data()
-    return players, vals, P.prepare_careers(players, vals)
+    return D.careers()            # players, vals, careers, note
 
 
 @st.cache_resource(show_spinner=False)
 def market_data():
-    prices, daily, rf = M.load_market_data()
-    return prices, daily, rf, M.market_universe(prices, daily, rf)
+    return D.market()             # prices, daily, rf, universe, note
 
 
 @st.cache_data(show_spinner=False)
 def run_plan(client_items, n=None):          # n=None -> same 5,000 paths and seed as the notebook
-    players, vals, careers = career_data()
+    players, vals, careers, _ = career_data()
     plan = P.make_plan(dict(client_items), careers, players, vals, market_data()[3], n=n)
     # for the chart "chance the money is still there": share of scenarios with wealth left, and median wealth ($m, today)
     plan['alive'] = {k: (v > 0).mean(axis=0) for k, v in plan['paths'].items()}
@@ -201,8 +201,8 @@ with st.container(key='hdr'):
 
 # ------------------------------------------------------------------ compute (loading window on top while it runs)
 key = tuple(client.items())
+wait = st.empty()
 if st.session_state.get('plan_key') != key:
-    wait = st.empty()
     if 'plan_key' not in st.session_state:
         wait.markdown(overlay('Preparing the plan', 'The first start takes about a minute. Later changes take a few seconds.',
                               ['Downloading market data (Yahoo Finance, FRED)', 'Loading player careers (Transfermarkt)',
@@ -211,11 +211,26 @@ if st.session_state.get('plan_key') != key:
     else:
         wait.markdown(overlay('Updating the plan', 'This takes a few seconds.',
                               ['Simulating 5,000 scenarios with the new inputs']), unsafe_allow_html=True)
+plan, problem = None, None
+try:
     plan = run_plan(key)
-    wait.empty()
     st.session_state['plan_key'] = key
-else:
-    plan = run_plan(key)
+except Exception as e:                           # show a clear message instead of a traceback, never leave the window open
+    problem = e
+finally:
+    wait.empty()
+
+if plan is None:
+    reason = str(problem) if isinstance(problem, D.DataUnavailable) else f'{type(problem).__name__}: {problem}'
+    st.markdown(f'<div class="box bad"><b>The data could not be loaded.</b> The app downloads market data from Yahoo Finance and FRED '
+                f'and career data from the Transfermarkt dataset at start-up. One of these sources did not answer, often because of too '
+                f'many requests in a short time. Wait a minute and try again.<br><br><span style="color:{MUTED}">Details: {reason}</span></div>',
+                unsafe_allow_html=True)
+    if st.button('Try again', type='primary'):
+        st.rerun()
+    st.stop()
+
+notes = [n for n in (career_data()[3], market_data()[4]) if n]
 
 A = P.ASSUMPTIONS
 tab = plan['table']
@@ -238,6 +253,9 @@ k[2].metric('Recommended: vol target' if best.startswith('Strategy') else 'Recom
 k[3].metric('Recommended: lasts to 95', f'{tab.loc[best, SUCC]:.0%}', f'{(tab.loc[best, SUCC] - tab.loc[sq, SUCC]) * 100:+,.0f} pp')
 k[4].metric('Sustainable spending', money(tab.loc[best, SUST], 'k'), f'{tab.loc[best, SUST] - plan_spend:+,.0f}k vs. plan')
 
+for n in notes:
+    st.caption(f'Offline copy in use. {n}')
+
 t1, t2, t3, t4, t5 = st.tabs(['Career', 'Status quo', 'Strategy', 'Financial plan', 'Recommendation'])
 axis = dict(gridColor='#EEECE6', domainColor=LIGHTGREY, labelColor=MUTED, titleColor=MUTED, tickColor=LIGHTGREY,
             labelFont=SANS, titleFont=SANS, titleFontWeight='normal', labelFontSize=12, titleFontSize=12, labelLimit=400)
@@ -250,7 +268,7 @@ def show(chart, height):
 
 # ------------------------------------------------------------------ tab 1: career
 with t1:
-    players, vals, careers = career_data()
+    players, vals, careers, _ = career_data()
     positions = ['Goalkeeper', 'Defender', 'Midfield', 'Attack']
     lab = {p: p + (' (client)' if p == position else '') for p in positions}
     rows = []
@@ -319,7 +337,7 @@ with t2:
 
 # ------------------------------------------------------------------ tab 3: strategy (backtest applied to this client)
 with t3:
-    prices, daily, rf, universe = market_data()
+    prices, daily, rf, universe, _ = market_data()
     tvs = ['8%', '10%', '12%', '15%']
     c1, c2 = st.columns([1, 1.4], gap='large', vertical_alignment='bottom')
     tv = c1.radio('Volatility target of the strategy', tvs, horizontal=True,

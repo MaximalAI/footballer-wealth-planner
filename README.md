@@ -12,10 +12,10 @@ Our product, the **Second Half Strategy**, invests in US equities with two safet
 | | |
 |---|---|
 | **Open the app** | Streamlit Community Cloud link: *added after deployment* |
-| **Source code** | this repository; the default branch `v3` is the current version |
+| **Source code** | this repository; the default branch `v4` is the current version |
 | **Notebook and prospectus** | submitted on Moodle (`GroupW_Notebook_v2.ipynb`, investor prospectus PDF); the app uses the same functions |
 
-Optional app of the group assignment for *2270 Financial Modeling*, Nova SBE (T2 2026/27), **Group W**. Current version: **v3**.
+Optional app of the group assignment for *2270 Financial Modeling*, Nova SBE (T2 2026/27), **Group W**. Current version: **v4**.
 
 ## Objectives
 **Project objectives.**
@@ -38,6 +38,18 @@ Optional app of the group assignment for *2270 Financial Modeling*, Nova SBE (T2
 | Vincent Wilhelm Barth | 80438 |
 | Emmanuel-antonio Mnich | 79848 |
 
+## How we developed the app: approach from *Introduction to Programming*
+We built the app with the approach and the repository structure we learned in the Nova SBE course *Introduction to Programming* (and used for our project there, [Nova Campus Tycoon](https://github.com/MaximalAI/nova-campus-tycoon)):
+
+- **Specs first.** Every version starts with a written spec in `specs/` (Why / What / Out of scope / Done when). The "Done when" list is the acceptance test of that version.
+- **One branch per version.** `v1` to `v4` each live on their own branch; the default branch is always the newest version, so the history of decisions stays visible.
+- **Logic separated from the interface.** Python modules decide every number, the Streamlit page only shows them: `data.py` loads and checks the data, `core.py` and `planner.py` calculate (the same code as the submission notebook), `export.py` writes the Excel file, `app.py` draws.
+- **All inputs in one place.** Client inputs and model assumptions live in `CLIENT` / `ASSUMPTIONS` (`planner.py`) and the constants at the top of `core.py`; nothing is hard-coded in the logic.
+- **Automated tests for the rules.** pytest on synthetic data (no internet), written for each version, for example the look-ahead test, the Monte Carlo checks and the data-loading checks.
+- **Reproducible setup with uv.** `pyproject.toml` and `uv.lock` pin the packages; `uv sync`, `uv run pytest`, `uv run streamlit run app.py` work the same on every computer.
+- **Rules for AI coding assistants.** `AGENTS.md` and `CLAUDE.md` contain the project rules (structure, code rules, branch rules, what to check before a task counts as done), as in the programming course.
+- **Documentation for readers who do not open the code.** `docs/` explains the model, the assumptions, the architecture and the tests.
+
 ## Documentation: where to start
 1. **This README:** what the app does and how to run it.
 2. **`docs/model-logic.md`:** every calculation in plain words:
@@ -45,7 +57,7 @@ Optional app of the group assignment for *2270 Financial Modeling*, Nova SBE (T2
    - career data, cash flows and the Monte Carlo;
    - the recommendation.
 3. **`docs/assumptions.md`:** every input with its value and source.
-4. **`docs/architecture.md`:** modules, data flow, caching, and why the app reuses the notebook's functions.
+4. **`docs/architecture.md`:** modules, data flow, caching, the data checks and the offline copy, and why the app reuses the notebook's functions.
 5. **`docs/testing.md`:** what each test proves.
 6. **`specs/`:** one spec per version (Why / What / Out of scope / Done when).
 
@@ -73,12 +85,12 @@ Open the Streamlit link above in any browser. Nothing to install.
 ```bash
 uv run streamlit run app.py
 ```
-Streamlit opens the app at <http://localhost:8501>. It needs an internet connection, because it downloads the market data and the career data at start-up. A loading window shows the progress: the first start takes about a minute (download plus 5,000 Monte Carlo paths); after that, changes in the sidebar take a few seconds.
+Streamlit opens the app at <http://localhost:8501>. It needs an internet connection, because it downloads the market data and the career data at start-up. If a source does not answer (for example Yahoo Finance after too many requests), the app tries again and then uses the last good copy saved on this computer (`~/.cache/footballer-wealth-planner/`); without such a copy it explains the problem and offers "Try again". A loading window shows the progress: the first start takes about a minute (download plus 5,000 Monte Carlo paths); after that, changes in the sidebar take a few seconds.
 
 Update an existing copy to the newest version:
 ```bash
 cd footballer-wealth-planner
-git fetch origin && git checkout v3 && git pull
+git fetch origin && git checkout v4 && git pull
 uv run streamlit run app.py
 ```
 
@@ -88,7 +100,7 @@ Without uv: `pip install -r requirements.txt` and `streamlit run app.py`.
 ```bash
 uv run pytest
 ```
-17 tests on synthetic data, no internet needed. Details: `docs/testing.md`.
+23 tests on synthetic data, no internet needed. Details: `docs/testing.md`.
 
 ## What the app does
 **Sidebar: client intake.** Age, position, contract length, salary, bonuses, sponsoring, tax and fees, wealth and its equity share today, spending while playing and after, side income, pension, and the largest loss the client accepts. Amounts are typed in dollars and shown with thousands separators.
