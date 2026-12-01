@@ -79,17 +79,53 @@ def test_sustainable_spending_is_lower_when_we_demand_more_confidence():
     assert high < low
 
 
-def test_tax_on_gains_lowers_good_years_and_leaves_losses():
-    r = np.log(np.array([1.10, 0.90, 1.00]))                  # +10%, -10%, 0%
-    out = np.expm1(P.after_tax(r, 0.25))
-    assert np.allclose(out, [0.075, -0.10, 0.0])
-    assert P.after_tax(r, 0.0) is r                            # no tax: unchanged (same as the notebook)
+def _taxed(wealth, r, spend, tax=0.25):
+    """One path: no income, spending per year, annual log returns r."""
+    c = dict(CLIENT, wealth=wealth, capital_gains_tax=tax)
+    T = len(spend)
+    return P.simulate(c, np.log(np.array([r])), np.zeros((1, T)), np.array([spend], dtype=float))
 
 
-def test_losses_are_carried_forward():
-    r = np.log(np.array([[0.90, 1.15, 1.10]]))                 # -10%, then +15% (only 5% taxable), then +10% (all taxable)
-    out = np.expm1(P.after_tax(r, 0.25))
-    assert np.allclose(out, [[-0.10, 0.15 - 0.25 * 0.05, 0.10 * 0.75]])
+def test_no_tax_while_the_assets_are_held():
+    W, ruined, _ = _taxed(100.0, [1.10, 1.10, 1.10], [0, 0, 0])
+    assert np.isclose(W[0, -1], 100 * 1.1 ** 3) and not ruined[0]
+
+
+def test_tax_only_on_the_gain_in_what_is_sold():
+    # wealth doubles (cost 100, value 200), then 50 is needed: half of every dollar sold is gain
+    W, _, _ = _taxed(100.0, [2.0, 1.0], [0, 50])
+    sold = 50 / (1 - 0.25 * 0.5)                               # gross sale so that 50 is left after tax
+    assert np.isclose(W[0, -1], 200 - sold)
+    assert np.isclose(sold - 50, 0.25 * sold * 0.5)            # tax = 25% of the gain in the sale
+
+
+def test_realised_losses_are_carried_forward():
+    # value falls to 50 (cost 100): selling 10 realises a loss of 10, which later offsets part of a taxable gain
+    W, _, _ = _taxed(100.0, [0.5, 3.0, 1.0], [0, 10, 40])
+    g = 1 - 80 / 120                                           # cost left 80, value 120
+    sold = (40 - 0.25 * 10) / (1 - 0.25 * g)
+    assert np.isclose(W[0, -1], 120 - sold)
+
+
+def test_tax_can_cause_ruin_before_the_value_runs_out():
+    # value 200 but after tax only 175 can be raised, so spending of 190 fails
+    _, ruined, ruin_t = _taxed(100.0, [2.0, 1.0], [0, 190])
+    assert ruined[0] and ruin_t[0] == 1
+    assert not _taxed(100.0, [2.0, 1.0], [0, 190], tax=0.0)[1][0]
+
+
+def test_sustainable_spending_is_zero_if_the_money_runs_out_while_playing():
+    exits = np.full(200, 40)
+    r = np.zeros((200, A['plan_to_age'] - CLIENT['age']))
+    broke = dict(CLIENT, wealth=0.0, spend_active=CLIENT['salary'] * 3)
+    assert P.sustainable_spending(broke, GROWTH, exits, r, A) == 0.0
+
+
+def test_sustainable_spending_is_not_capped_for_wealthy_clients():
+    exits = np.full(200, 34)
+    r = np.full((200, A['plan_to_age'] - CLIENT['age']), 0.03)
+    m = P.sustainable_spending(dict(CLIENT, wealth=300_000_000), GROWTH, exits, r, A)
+    assert m > 3.0                                             # the old search stopped at 3 x the planned level
 
 
 def test_higher_tax_on_gains_never_helps():

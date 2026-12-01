@@ -30,9 +30,16 @@ def test_amounts_accept_separators_and_reject_text():
 
 def test_clear_messages_for_values_outside_the_range():
     ns = load_checks()
-    v = dict(ns['DEFAULTS'], salary='-5', wealth='abc', contract=25, age=29, side_until=29, name=' ')
+    v = dict(ns['DEFAULTS'], salary='-5', wealth='abc', contract=33, age=29, side_until=32, name=' ')
     problems, client = ns['check_inputs'](v)
     assert client is None
     text = ' '.join(problems)
-    for part in ['Gross salary', 'Liquid wealth today', 'Contract', 'Side income', 'name']:
+    for part in ['Gross salary', 'Liquid wealth today', 'Side income', 'name']:
         assert part in text
+
+
+def test_a_contract_that_ended_before_today_means_the_player_is_retired():
+    ns = load_checks()
+    problems, client = ns['check_inputs'](dict(ns['DEFAULTS'], age=25, contract=24))
+    assert client is None and 'active players' in problems[0]
+    assert ns['check_inputs'](dict(ns['DEFAULTS'], age=25, contract=25))[0] == []      # contract ends this year: still active

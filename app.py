@@ -187,9 +187,10 @@ def check_inputs(v):
         else:
             money_[k_] = x
     if v['contract'] < v['age']:
-        problems.append(f"Contract: it cannot end before the client's age today ({v['age']}).")
-    if v['side_until'] <= v['age']:
-        problems.append(f"Side income: the end age must be above the client's age today ({v['age']}).")
+        problems.append(f"This planner is for active players. The contract ends at {v['contract']}, before the client's age "
+                        f"today ({v['age']}), so the career would already be over. Enter the age at which the current contract ends.")
+    elif v['side_until'] < v['contract']:
+        problems.append(f"Side income: it runs after the career, so it cannot end before the contract ends ({v['contract']}).")
     if problems:
         return problems, None
     return [], dict(name=str(v['name']).strip(), age=int(v['age']), position=v['position'], contract_until_age=int(v['contract']),
@@ -213,6 +214,9 @@ def submit():
 
 for k_, v_ in DEFAULTS.items():
     st.session_state.setdefault(f'in_{k_}', v_)
+# side income runs after the career: from the end of the current contract up to the planning horizon
+SIDE_MIN, SIDE_MAX = int(st.session_state['in_contract']), P.ASSUMPTIONS['plan_to_age']
+st.session_state['in_side_until'] = min(max(int(st.session_state['in_side_until']), SIDE_MIN), SIDE_MAX)
 if 'client' not in st.session_state:
     st.session_state['client'] = check_inputs(DEFAULTS)[1]
 
@@ -239,7 +243,8 @@ with st.sidebar:
         st.slider('Spending after the career (% of today)', 30, 120, format='%d%%', key='in_spend_ret')
         st.markdown('### After the career')
         st.text_input('Side income ($ per year)', key='in_side')
-        st.slider('Side income until age', 30, 80, key='in_side_until')
+        st.slider('Side income until age', SIDE_MIN, SIDE_MAX, key='in_side_until',
+                  help='From the end of the current contract up to 95. Calculate the plan after changing the contract to update the range.')
         st.text_input('Pension from age 67 ($ per year)', key='in_pension')
         st.markdown('### Risk')
         st.slider('Largest loss the client accepts', 5, 60, format='%d%%', key='in_max_loss')
@@ -622,17 +627,31 @@ with t5:
     c1, c2 = st.columns([1.1, 1], gap='large')
     with c1:
         h5('Our assessment')
-        st.markdown(f"""<div class="box bad"><b>Status quo: the plan is not funded.</b> With {sq.split('(')[1].rstrip(')')} the money lasts
-        to 95 in <b>{tab.loc[sq, SUCC]:.0%}</b> of scenarios{f'; typically it is gone at <b>{gone:.0f}</b>' if gone == gone else ''}.
-        In cash the client could spend only <b>{money(tab.loc['Treasury bills', SUST], 'k')}</b> a year for life.</div>""", unsafe_allow_html=True)
-        st.markdown(f"""<div class="box reco"><b>Recommendation: {pf_label(best)}.</b><br>
-        Highest chance within the client's {max_loss:.0%} loss limit: <b>{tab.loc[best, SUCC]:.0%}</b> (historical worst loss
-        {tab.loc[best, 'Historical max drawdown']:.0%}). Sustainable spending after the career:
-        <b>{money(tab.loc[best, SUST], 'k')} a year</b> in today's dollars.
-        <br><br><b>Next steps</b>
-        <ul><li>Agree a spending budget for after the career.</li>
-        <li>Discuss insurance against a career-ending injury.</li>
-        <li>Review the plan at every contract renewal.</li></ul></div>""", unsafe_allow_html=True)
+        conf, sq_p, best_p = A['confidence'], tab.loc[sq, SUCC], tab.loc[best, SUCC]
+        sust_best, sust_cash = tab.loc[best, SUST], tab.loc['Treasury bills', SUST]
+        sq_txt = (f"With {sq.split('(')[1].rstrip(')')} the money lasts to {A['plan_to_age']} in <b>{sq_p:.0%}</b> of scenarios"
+                  + (f'; typically it is gone at <b>{gone:.0f}</b>' if gone == gone and sq_p < 0.5 else '') + '.')
+        if sq_p >= conf:
+            st.markdown(f'<div class="box reco"><b>Status quo: the plan is funded.</b> {sq_txt}</div>', unsafe_allow_html=True)
+        else:
+            st.markdown(f"""<div class="box bad"><b>Status quo: the plan is not funded.</b> {sq_txt}
+            In cash the client could spend only <b>{money(sust_cash, 'k')}</b> a year after the career.</div>""", unsafe_allow_html=True)
+        if sust_best <= 0:
+            st.markdown(f"""<div class="box bad"><b>No portfolio can fund this plan.</b> Even with no spending after the career the money
+            runs out in more than {1 - conf:.0%} of scenarios, because spending while playing is higher than what the client earns
+            and owns. Spending while playing has to come down first.</div>""", unsafe_allow_html=True)
+        else:
+            gap = (f'<br><br>At the planned <b>{money(plan_spend, "k")}</b> a year after the career the money lasts only in '
+                   f'<b>{best_p:.0%}</b> of scenarios. The plan becomes safe ({conf:.0%} of scenarios) at about '
+                   f'<b>{money(sust_best, "k")}</b> a year.') if best_p < conf else ''
+            st.markdown(f"""<div class="box reco"><b>Recommendation: {pf_label(best)}.</b><br>
+            Highest chance within the client's {max_loss:.0%} loss limit: <b>{best_p:.0%}</b> (historical worst loss
+            {tab.loc[best, 'Historical max drawdown']:.0%}). Sustainable spending after the career:
+            <b>{money(sust_best, 'k')} a year</b> in today's dollars.{gap}
+            <br><br><b>Next steps</b>
+            <ul><li>Agree a spending budget for after the career.</li>
+            <li>Discuss insurance against a career-ending injury.</li>
+            <li>Review the plan at every contract renewal.</li></ul></div>""", unsafe_allow_html=True)
     with c2:
         h5(f'What changes the chance that the money lasts (percentage points, today {sens_base:.0%})')
         lev = sens_lev.reset_index()
@@ -685,7 +704,8 @@ with t5:
     st.caption('How the plan is calculated: career length from Transfermarkt exit rates; market returns drawn in 12-month blocks from '
                'Aug 2002 to Oct 2026, the same draws for every portfolio. Taxes: the sidebar tax rate applies to football income, '
                f'income after the career is taxed at {A["side_tax_rate"]:.0%}, and investment gains are taxed at '
-               f'{client["capital_gains_tax"]:.0%} in the year they occur, after offsetting earlier losses (loss carry-forward). '
+               f'{client["capital_gains_tax"]:.0%} only when assets are sold to pay for spending, on the gain in what is sold, after '
+               'offsetting earlier realised losses; trades inside the strategy are treated as tax-free (held in a fund). '
                'The backtest on the Strategy tab is shown before taxes. Further limitations: one 24-year market history, constant '
                f'inflation of {A["inflation"]:.1%}, no currency risk.')
 

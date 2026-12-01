@@ -102,7 +102,7 @@ uv run pytest
 33 tests on synthetic data, no internet needed. Details: `docs/testing.md`.
 
 ## What the app does
-**Sidebar: client intake.** Age, position, contract length, salary, bonuses, sponsoring, tax and fees, wealth and its equity share today, the tax rate on investment gains, spending while playing and after, side income, pension, and the largest loss the client accepts. Change any inputs, then click **Calculate the plan**: the inputs are checked first (sensible ranges, contract not ending before today's age) and problems are explained in plain language.
+**Sidebar: client intake.** Age, position, contract length, salary, bonuses, sponsoring, tax and fees, wealth and its equity share today, the tax rate on investment gains, spending while playing and after, side income, pension, and the largest loss the client accepts. Change any inputs, then click **Calculate the plan**: the inputs are checked first (sensible ranges; the contract must not have ended before today's age, because the planner is for active players; side income from the end of the contract up to 95) and problems are explained in plain language.
 
 **KPI row.** The row shows five numbers:
 - median age his career ends;

@@ -1,6 +1,6 @@
 """Sensitivity of the plan: how the chance that the money lasts changes when one input changes.
 
-The market draws are taken before tax; success() applies the client's tax on investment gains (planner.after_tax).
+The tax on investment gains is part of planner.simulate (paid when assets are sold), so it follows the client dict.
 
 Built only from the notebook's functions in planner.py, with the SAME career draws and market draws as make_plan
 (same seed, same order of random numbers), so the base case equals the success rate in the plan table.
@@ -18,17 +18,13 @@ def setup(client, careers, players, vals, monthly, A=P.ASSUMPTIONS, n=None):
     R = P.bootstrap_returns(monthly, n, len(ages), rng, A['block'])
     sq = f"Status quo ({client['equity_share_now']:.0%} equities)"
     R[sq] = P.mix(R['S&P 500'], R['Treasury bills'], client['equity_share_now'])
-    return growth, exits, R          # before tax on investment gains; the tax is applied in success()
-
-
-def _r(client, r):
-    return P.after_tax(r, client.get('capital_gains_tax', 0.0))
+    return growth, exits, R
 
 
 def success(client, growth, exits, r, A=P.ASSUMPTIONS, **kw):
     """Share of scenarios in which the money lasts to plan_to_age."""
     _, inc, sp = P.cash_flows(client, growth, exits, A, **kw)
-    return 1 - P.simulate(client, _r(client, r), inc, sp)[1].mean()
+    return 1 - P.simulate(client, r, inc, sp)[1].mean()
 
 
 def levers(client, growth, exits, r, A=P.ASSUMPTIONS):

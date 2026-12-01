@@ -24,7 +24,7 @@ All inputs live in two dictionaries: `CLIENT` and `ASSUMPTIONS` in `planner.py` 
 | `early_end_prob` | 1% p.a. | Injury risk before the contract ends (assumption) |
 | `endorse_decay` | 50% p.a. | Sponsors leave quickly after retirement (assumption) |
 | `side_tax_rate` | 35% | Assumption |
-| `capital_gains_tax` (client input) | 25% by default, 0 to 50% in the sidebar | Close to the German flat tax on investment income; gains are taxed every year after offsetting earlier losses (loss carry-forward). 0% reproduces the notebook |
+| `capital_gains_tax` (client input) | 25% by default, 0 to 50% in the sidebar | Close to the German flat tax on investment income. Paid only when assets are sold to pay for spending, on the gain in what is sold (cost basis), after offsetting earlier realised losses. Trades inside the strategy count as tax-free (the strategy is held in a fund). Today's wealth starts with no unrealised gain |
 | `n_paths`, `block`, `seed` | 5,000, 12 months, 2270 | Same as the notebook, so the numbers match |
 | `confidence` | 90% | Sustainable spending definition |
 

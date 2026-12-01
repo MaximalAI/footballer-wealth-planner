@@ -21,7 +21,7 @@ Footballer Wealth Planner, the optional app of Group W (2270 Financial Modeling,
 - `tests/`: pytest on synthetic data, no internet.
 
 ## Code rules
-- `core.py` and `planner.py` must stay identical to the notebook. Change the notebook first, then copy. Exception since v6: `planner.after_tax` (tax on investment gains, `client['capital_gains_tax']`); with a tax of 0 it changes nothing, so the notebook's numbers are reproduced.
+- `core.py` and `planner.py` must stay identical to the notebook (`GroupW_Notebook_v2.ipynb`, including the tax on investment gains in `simulate()`). Change the notebook first, then copy.
 - All inputs live in `CLIENT` / `ASSUMPTIONS` (`planner.py`) and the constants at the top of `core.py`. No numbers hard-coded in the logic.
 - Decisions at month t may only use data up to t (`shift(1)`); the look-ahead test must keep passing.
 - Only libraries from the course: numpy, pandas, yfinance, streamlit (+ altair for charts, openpyxl for the Excel download).

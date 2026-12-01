@@ -23,7 +23,7 @@ CLIENT = dict(
     name='Illustrative client: Bundesliga midfielder',
     age=29,                      # age today
     position='Midfield',         # Goalkeeper / Defender / Midfield / Attack (as in the Transfermarkt data)
-    contract_until_age=31,       # current contract runs until this age (club pays it even if he plays less)
+    contract_until_age=31,       # current contract runs until this age (club pays it even with less playing time)
     salary=2_000_000,            # gross base salary p.a.
     bonus_share=0.15,            # appearance / win bonuses, % of salary
     endorsements=150_000,        # sponsorship and image rights p.a. while playing
@@ -37,7 +37,8 @@ CLIENT = dict(
     side_income_until=50,        # ... until this age
     pension=30_000,              # state / player pension p.a. from pension_age, before tax
     pension_age=67,
-    max_loss=0.20,               # largest fall in wealth he says he could sit through without selling
+    max_loss=0.20,               # largest fall in wealth the client says they could sit through without selling
+    capital_gains_tax=0.25,      # tax on investment gains, paid only on the gain in what is sold (close to the German flat tax)
 )
 
 # %% assumptions
@@ -70,7 +71,7 @@ def load_career_data(url=TM_URL):
 
 
 def prepare_careers(players, vals, min_peak=ASSUMPTIONS['min_peak_value'], last_season=ASSUMPTIONS['last_complete_season']):
-    '''One row per player: age when first observed in a covered league, age when he left (or when observation ends).
+    '''One row per player: age when first observed in a covered league, age when the player left (or when observation ends).
     "Leaving" = last season in one of the ~30 covered top leagues = end of the high-income phase.'''
     p = players.dropna(subset=['date_of_birth'])
     p = p[(p['position'] != 'Missing') & (p['highest_market_value_in_eur'] >= min_peak)].copy()
@@ -108,7 +109,7 @@ def survival_from(lt, age):
 
 
 def value_growth_by_age(players, vals, careers, position=None):
-    '''Median year-on-year change of a player's OWN market value (log), by age. Comparing each player with himself
+    '''Median year-on-year change of a player's OWN market value (log), by age. Comparing each player with their own earlier value
     avoids the survivorship effect of comparing different players at different ages.'''
     ids = careers if position is None else careers[careers['position'] == position]
     v = vals.merge(players[['player_id', 'date_of_birth']], on='player_id').merge(ids[['player_id']], on='player_id')
@@ -124,8 +125,8 @@ def value_growth_by_age(players, vals, careers, position=None):
 # 3. Cash flows for one career length (deterministic) and for many (Monte Carlo)
 # ----------------------------------------------------------------------------------------------
 def salary_path(client, growth, ages, wage_elasticity=ASSUMPTIONS['wage_elasticity']):
-    '''Gross salary if he were still playing at each age: fixed until the contract ends, then it follows the
-    market-value change for his age, damped by the wage elasticity.'''
+    '''Gross salary if the client were still playing at each age: fixed until the contract ends, then it follows the
+    market-value change for that age, damped by the wage elasticity.'''
     s, out = client['salary'], []
     for a in ages:
         if a >= client['contract_until_age']:
@@ -155,8 +156,8 @@ def cash_flows(client, growth, exit_ages, A=ASSUMPTIONS, spend_mult=1.0, active_
 
 
 def draw_exit_ages(client, lt, n, rng, A=ASSUMPTIONS):
-    '''Career length per path: before the contract ends only an early end (injury) can stop him; afterwards the
-    exit hazard from the data for his position applies.'''
+    '''Career length per path: before the contract ends only an early end (injury) can stop the career; afterwards the
+    exit hazard from the data for the client's position applies.'''
     ages = np.arange(client['age'], 46)
     h = np.array([A['early_end_prob'] if a < client['contract_until_age'] else lt['hazard'].get(a, 1.0) for a in ages])
     u = rng.random((n, len(ages)))
@@ -176,15 +177,31 @@ def bootstrap_returns(monthly, n, years, rng, block=ASSUMPTIONS['block']):
 
 
 def simulate(client, r, net_income, spend):
-    '''Wealth paths: cash flows at the start of each year, then the year's return. Ruin = wealth cannot cover spending.'''
+    '''Wealth paths: cash flows at the start of each year, then the year's return. Ruin = wealth cannot cover spending.
+    Tax on investment gains (client['capital_gains_tax']) is paid only when assets are sold, and only on the gain in what
+    is sold: cost basis B tracks what was paid in; a sale of s realises the gain s * (1 - B / W). Losses realised in a sale
+    are carried forward and offset later gains. Gains are not taxed while the assets are held. tax = 0: no change.'''
+    tax = client.get('capital_gains_tax', 0.0)
     n, T = net_income.shape
     W = np.empty((n, T + 1)); W[:, 0] = client['wealth']
+    B = np.full(n, float(client['wealth']))               # cost basis: today's wealth counts as bought at today's value
+    L = np.zeros(n)                                         # realised losses not yet used (loss carry-forward), in $
     ruined = np.zeros(n, dtype=bool); ruin_t = np.full(n, np.nan)
     for t in range(T):
-        x = W[:, t] + net_income[:, t] - spend[:, t]
-        newly = (x < 0) & ~ruined
+        w, flow = W[:, t], net_income[:, t] - spend[:, t]
+        buy, need = np.maximum(flow, 0.0), np.maximum(-flow, 0.0)          # saving buys assets, a shortfall sells assets
+        g = np.where(w > 0, 1 - B / np.where(w > 0, w, 1.0), 0.0)           # gain share of every dollar sold
+        net_all = w - tax * np.maximum(w - B - L, 0.0)                      # cash from selling everything, after tax
+        newly = (need > net_all + 1e-9) & ~ruined
         ruin_t[newly] = t; ruined |= newly
+        covered = need * g <= L                                             # gain on the sale fully offset by old losses
+        sell = np.where((g > 0) & ~covered, (need - tax * L) / (1 - tax * g), need)
+        sell = np.minimum(sell, w)
+        L = np.where(g > 0, np.maximum(L - sell * g, 0.0), L + sell * np.maximum(-g, 0.0))
+        B = np.where(w > 0, B * (1 - sell / np.where(w > 0, w, 1.0)), 0.0) + buy
+        x = w - sell + buy
         W[:, t + 1] = np.where(ruined, 0.0, x * np.exp(r[:, t]))
+        B = np.where(ruined, 0.0, B)
     return W, ruined, ruin_t
 
 
@@ -193,28 +210,21 @@ def mix(r_a, r_b, w):
     return np.log(w * np.exp(r_a) + (1 - w) * np.exp(r_b))
 
 
-def after_tax(r, tax):
-    '''Annual log returns (paths x years) after tax on investment gains. Each year the gain is taxed at `tax`; a loss is
-    carried forward and offsets later gains first (loss carry-forward, measured as a share of wealth). tax = 0 changes nothing.'''
-    if not tax:
-        return r
-    gain = np.atleast_2d(np.expm1(r))
-    out, pool = np.empty_like(gain), np.zeros(gain.shape[0])
-    for t in range(gain.shape[1]):
-        g = gain[:, t]
-        taxable = np.maximum(g - pool, 0.0)
-        pool = np.maximum(pool - np.maximum(g, 0.0), 0.0) + np.maximum(-g, 0.0)
-        out[:, t] = g - tax * taxable
-    return np.log1p(out).reshape(np.shape(r))
-
-
-def sustainable_spending(client, growth, exits, r, A=ASSUMPTIONS, lo=0.2, hi=3.0):
-    '''Largest post-career spending (multiple of the planned level) that lasts to plan_to_age in A['confidence'] of paths.'''
-    for _ in range(25):
+def sustainable_spending(client, growth, exits, r, A=ASSUMPTIONS, tol=1e-4):
+    '''Largest post-career spending (multiple of the planned level) that lasts to plan_to_age in A['confidence'] of paths.
+    0 if even no spending after the career fails (the money already runs out while playing). The upper end doubles until
+    it no longer works, so wealthy clients are not capped.'''
+    def ok(m):
+        _, inc, sp = cash_flows(client, growth, exits, A, spend_mult=m)
+        return 1 - simulate(client, r, inc, sp)[1].mean() >= A['confidence']
+    if not ok(0.0):
+        return 0.0
+    lo, hi = 0.0, 1.0
+    while ok(hi) and hi < 1e4:
+        lo, hi = hi, hi * 2
+    while hi - lo > tol * max(hi, 1.0):
         mid = (lo + hi) / 2
-        _, inc, sp = cash_flows(client, growth, exits, A, spend_mult=mid)
-        ok = 1 - simulate(client, r, inc, sp)[1].mean()
-        lo, hi = (mid, hi) if ok >= A['confidence'] else (lo, mid)
+        lo, hi = (mid, hi) if ok(mid) else (lo, mid)
     return lo
 
 
@@ -248,7 +258,6 @@ def make_plan(client, careers, players, vals, monthly, A=ASSUMPTIONS, n=None):
     R = bootstrap_returns(monthly, n, len(ages), rng, A['block'])
     sq = f"Status quo ({client['equity_share_now']:.0%} equities)"
     R[sq] = mix(R['S&P 500'], R['Treasury bills'], client['equity_share_now'])
-    R = {k: after_tax(v, client.get('capital_gains_tax', 0.0)) for k, v in R.items()}     # app extension: tax on gains
     deflator = (1 + A['inflation']) ** np.arange(len(ages) + 1)
 
     def mdd_hist(k):
@@ -274,12 +283,14 @@ def make_plan(client, careers, players, vals, monthly, A=ASSUMPTIONS, n=None):
         }
         paths[k] = Wr
     table = pd.DataFrame(rows).T
-    ok = table[table['Historical max drawdown'] <= client['max_loss'] + 1e-9]
-    best = ok.sort_values(['Success: money lasts to %d' % A['plan_to_age'], 'Median wealth at 67 ($m, today)'],
-                          ascending=False).index[0] if len(ok) else sq
     spend_plan = client['spend_active'] * client['spend_retired_share']
     table['Sustainable spending after career ($k p.a., today)'] = [
         sustainable_spending(client, growth, exits, R[k], A) * spend_plan / 1e3 for k in table.index]
+    # recommendation: highest success within the loss limit; ties: higher sustainable spending, then the money lasts longer
+    ok = table[table['Historical max drawdown'] <= client['max_loss'] + 1e-9].copy()
+    ok['_lasts'] = ok['Median age money runs out (if it does)'].fillna(np.inf)
+    best = ok.sort_values(['Success: money lasts to %d' % A['plan_to_age'], 'Sustainable spending after career ($k p.a., today)',
+                           '_lasts'], ascending=False).index[0] if len(ok) else sq
 
     # levers: what changes the success probability of the recommended portfolio?
     S = lambda c=client, e=exits, r=R[best], **kw: 1 - simulate(c, r, *cash_flows(c, growth, e, A, **kw)[1:])[1].mean()
@@ -306,7 +317,7 @@ def status_quo_summary(client, plan, A=ASSUMPTIONS):
     sav = (cf['income'] - cf['spending']).loc[:ex - 1]
     return pd.Series({
         'Median age at end of top-flight career': ex,
-        'Chance he is still playing at 35': (plan['exits'] > 35).mean(),
+        'Chance of still playing at 35': (plan['exits'] > 35).mean(),
         'Years of high income left (median)': ex - client['age'],
         'Share of lifetime income earned before then': before_exit / life_income,
         'Average savings p.a. while playing ($k, today)': sav.mean() / 1e3,
