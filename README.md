@@ -11,7 +11,6 @@ Our product, the **Second Half Strategy**, invests in US equities with two safet
 
 | | |
 |---|---|
-| **Open the app** | Streamlit Community Cloud link: *added after deployment* |
 | **Source code** | this repository; the default branch `v6` is the current version |
 | **Notebook and prospectus** | submitted on Moodle (`GroupW_Notebook_v2.ipynb`, investor prospectus PDF); the app uses the same functions |
 
