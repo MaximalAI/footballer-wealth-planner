@@ -11,10 +11,11 @@ Our product, the **Second Half Strategy**, invests in US equities with two safet
 
 | | |
 |---|---|
-| **Source code** | this repository; the default branch `v6` is the current version |
+| **Live app** | https://footballer-wealth-planner.streamlit.app (Streamlit Community Cloud, branch `v7`; after a period without visitors it sleeps: click "Yes, get this app back up" and wait about a minute) |
+| **Source code** | this repository; branch `v7` is the current version |
 | **Notebook and prospectus** | submitted on Moodle (`GroupW_Notebook_v2.ipynb`, investor prospectus PDF); the app uses the same functions |
 
-Optional app of the group assignment for *2270 Financial Modeling*, Nova SBE (T2 2026/27), **Group W**. Current version: **v6**.
+Optional app of the group assignment for *2270 Financial Modeling*, Nova SBE (T2 2026/27), **Group W**. Current version: **v7**.
 
 ## Objectives
 **Project objectives.**
@@ -25,7 +26,7 @@ Optional app of the group assignment for *2270 Financial Modeling*, Nova SBE (T2
   - the effect on the client's plan.
 - Work in small, reviewable steps: one branch and one spec per version, automated tests for the core calculations.
 
-**Client objective.** Make the money a footballer earns in 6 to 10 years last for the next 60, without a drawdown he would panic-sell in.
+**Client objective.** Make the money a footballer earns in 6 to 10 years last for the next 60, without a drawdown the client would panic-sell in.
 
 ## Team
 | Name | Student number |
@@ -41,7 +42,7 @@ Optional app of the group assignment for *2270 Financial Modeling*, Nova SBE (T2
 We built the app with the approach and the repository structure we learned in the Nova SBE course *Introduction to Programming* (and used for our project there, [Nova Campus Tycoon](https://github.com/MaximalAI/nova-campus-tycoon)):
 
 - **Specs first.** Every version starts with a written spec in `specs/` (Why / What / Out of scope / Done when). The "Done when" list is the acceptance test of that version.
-- **One branch per version.** `v1` to `v6` each live on their own branch; the default branch is always the newest version, so the history of decisions stays visible.
+- **One branch per version.** `v1` to `v7` each live on their own branch; the newest branch is the current version, so the history of decisions stays visible.
 - **Logic separated from the interface.** Python modules decide every number, the Streamlit page only shows them: `data.py` loads and checks the data, `core.py` and `planner.py` calculate (the same code as the submission notebook), `sensitivity.py` tests one change at a time with the same functions, `export.py` writes the Excel file, `app.py` draws.
 - **All inputs in one place.** Client inputs and model assumptions live in `CLIENT` / `ASSUMPTIONS` (`planner.py`) and the constants at the top of `core.py`; nothing is hard-coded in the logic.
 - **Automated tests for the rules.** pytest on synthetic data (no internet), written for each version, for example the look-ahead test, the Monte Carlo checks and the data-loading checks.
@@ -89,7 +90,7 @@ Streamlit opens the app at <http://localhost:8501>. It needs an internet connect
 Update an existing copy to the newest version:
 ```bash
 cd footballer-wealth-planner
-git fetch origin && git checkout v6 && git pull
+git fetch origin && git checkout v7 && git pull
 uv run streamlit run app.py
 ```
 
